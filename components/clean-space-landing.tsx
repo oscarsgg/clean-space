@@ -43,7 +43,7 @@ export function CleanSpaceLanding() {
     <div className="min-h-screen bg-[#f4f7f6] text-[#17313b] selection:bg-[#b9e1db] selection:text-[#102a34]">
       <a
         href="#contenido"
-        className="sr-only z-[60] rounded-lg bg-white px-4 py-3 font-semibold text-[#17313b] focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:outline-2 focus:outline-offset-2 focus:outline-[#087f7b]"
+        className="sr-only z-[60] rounded-lg bg-white px-4 py-3 font-semibold text-[#17313b] focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:outline-2 focus:outline-offset-2 focus:outline-[#067069]"
       >
         Saltar al contenido
       </a>
@@ -53,7 +53,7 @@ export function CleanSpaceLanding() {
           <Link
             href="/"
             onClick={closeMenu}
-            className="group flex min-h-11 items-center gap-3 rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#087f7b]"
+            className="group flex min-h-11 items-center gap-3 rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#067069]"
             aria-label="CleanSpace, inicio"
           >
             <span className="flex size-10 items-center justify-center overflow-hidden rounded-xl bg-[#dff1ef]">
@@ -67,10 +67,10 @@ export function CleanSpaceLanding() {
               <a
                 key={item.href}
                 href={item.href}
-                className="group relative flex min-h-11 items-center text-sm font-medium text-[#526b72] transition-colors hover:text-[#17313b] focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#087f7b]"
+                className="group relative flex min-h-11 items-center text-sm font-medium text-[#526b72] transition-colors hover:text-[#17313b] focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#067069]"
               >
                 {item.label}
-                <span aria-hidden="true" className="absolute inset-x-0 bottom-1 h-px origin-left scale-x-0 bg-[#087f7b] transition-transform duration-200 group-hover:scale-x-100 group-focus-visible:scale-x-100" />
+                <span aria-hidden="true" className="absolute inset-x-0 bottom-1 h-px origin-left scale-x-0 bg-[#067069] transition-transform duration-200 group-hover:scale-x-100 group-focus-visible:scale-x-100" />
               </a>
             ))}
           </nav>
@@ -78,7 +78,7 @@ export function CleanSpaceLanding() {
           <div className="hidden items-center md:flex">
             <Link
               href="/login"
-              className="group inline-flex min-h-11 items-center justify-center gap-3 rounded-full bg-[#17313b] px-5 text-sm font-semibold text-white transition-[background-color,transform] duration-150 hover:-translate-y-0.5 hover:bg-[#244b56] active:translate-y-px focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[#087f7b]"
+              className="group inline-flex min-h-11 items-center justify-center gap-3 rounded-full bg-[#17313b] px-5 text-sm font-semibold text-white transition-[background-color,transform] duration-150 hover:-translate-y-0.5 hover:bg-[#244b56] active:translate-y-px focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[#067069]"
             >
               Ingresar al sistema
               <ArrowUpRight aria-hidden="true" className="size-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
@@ -91,7 +91,7 @@ export function CleanSpaceLanding() {
             aria-expanded={menuOpen}
             aria-controls="mobile-navigation"
             onClick={() => setMenuOpen((open) => !open)}
-            className="inline-flex size-11 items-center justify-center rounded-xl border border-[#d2dfdc] bg-white text-[#17313b] transition-colors hover:bg-[#edf5f3] active:bg-[#e4efec] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#087f7b] md:hidden"
+            className="inline-flex size-11 items-center justify-center rounded-xl border border-[#d2dfdc] bg-white text-[#17313b] transition-colors hover:bg-[#edf5f3] active:bg-[#e4efec] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#067069] md:hidden"
           >
             {menuOpen ? <X aria-hidden="true" className="size-5" /> : <Menu aria-hidden="true" className="size-5" />}
           </button>
@@ -108,7 +108,7 @@ export function CleanSpaceLanding() {
                 key={item.href}
                 href={item.href}
                 onClick={closeMenu}
-                className="flex min-h-12 items-center border-b border-[#e5ecea] text-[15px] font-medium text-[#36545d] transition-colors hover:text-[#087f7b] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#087f7b]"
+                className="flex min-h-12 items-center border-b border-[#e5ecea] text-[15px] font-medium text-[#36545d] transition-colors hover:text-[#067069] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#067069]"
               >
                 {item.label}
               </a>
@@ -116,7 +116,7 @@ export function CleanSpaceLanding() {
             <Link
               href="/login"
               onClick={closeMenu}
-              className="mt-4 inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-[#17313b] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#244b56] active:bg-[#102a34] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[#087f7b]"
+              className="mt-4 inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-[#17313b] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#244b56] active:bg-[#102a34] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[#067069]"
             >
               Ingresar al sistema <ArrowUpRight aria-hidden="true" className="size-4" />
             </Link>
@@ -130,8 +130,8 @@ export function CleanSpaceLanding() {
           className="mx-auto grid min-h-[min(780px,calc(100svh_-_72px))] max-w-[1440px] items-center gap-10 px-5 py-12 sm:px-8 sm:py-16 lg:grid-cols-[0.88fr_1.12fr] lg:gap-14 lg:px-14 lg:py-14"
         >
           <div className="flex flex-col items-start lg:py-12" data-enter>
-            <p className="mb-6 inline-flex items-center gap-2 text-sm font-semibold text-[#087f7b]">
-              <span aria-hidden="true" className="size-2 rounded-full bg-[#087f7b]" />
+            <p className="mb-6 inline-flex items-center gap-2 text-sm font-semibold text-[#067069]">
+              <span aria-hidden="true" className="size-2 rounded-full bg-[#067069]" />
               Gestión de espacios limpios
             </p>
             <h1
@@ -147,14 +147,14 @@ export function CleanSpaceLanding() {
             <div className="mt-8 flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:items-center sm:gap-5">
               <Link
                 href="/login"
-                className="group inline-flex min-h-12 items-center justify-center gap-3 rounded-full bg-[#17313b] px-6 text-sm font-semibold text-white transition-[background-color,transform] duration-150 hover:-translate-y-0.5 hover:bg-[#244b56] active:translate-y-px focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[#087f7b]"
+                className="group inline-flex min-h-12 items-center justify-center gap-3 rounded-full bg-[#17313b] px-6 text-sm font-semibold text-white transition-[background-color,transform] duration-150 hover:-translate-y-0.5 hover:bg-[#244b56] active:translate-y-px focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[#067069]"
               >
                 Ingresar al sistema
                 <ArrowUpRight aria-hidden="true" className="size-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
               </Link>
               <a
                 href="#plataforma"
-                className="group inline-flex min-h-12 items-center justify-center gap-2 rounded-full px-3 text-sm font-semibold text-[#087f7b] transition-colors hover:text-[#075e5b] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#087f7b]"
+                className="group inline-flex min-h-12 items-center justify-center gap-2 rounded-full px-3 text-sm font-semibold text-[#067069] transition-colors hover:text-[#054b47] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#067069]"
               >
                 Ver la plataforma
                 <ArrowDown aria-hidden="true" className="size-4 transition-transform group-hover:translate-y-0.5" />
@@ -190,7 +190,7 @@ export function CleanSpaceLanding() {
           <div className="mx-auto max-w-[1280px]">
             <div className="grid gap-7 lg:grid-cols-[0.9fr_1.1fr] lg:items-end lg:gap-16">
               <div>
-                <p className="text-sm font-semibold text-[#087f7b]">La plataforma</p>
+                <p className="text-sm font-semibold text-[#067069]">La plataforma</p>
                 <h2 id="platform-title" className="mt-4 max-w-[650px] text-4xl font-semibold leading-[1.04] tracking-[-0.055em] text-[#17313b] sm:text-5xl">
                   La operación de cada espacio, en un mismo lugar.
                 </h2>
@@ -207,8 +207,8 @@ export function CleanSpaceLanding() {
                   className="group border-b border-[#dce6e3] py-7 md:border-b-0 md:border-r md:px-6 md:first:pl-0 md:last:border-r-0 md:last:pr-0 lg:py-9 lg:first:pr-8 lg:last:pl-8"
                 >
                   <div className="flex items-center justify-between">
-                    <span className="font-mono text-[13px] font-medium tabular-nums text-[#087f7b]">{number}</span>
-                    <span className="flex size-10 items-center justify-center rounded-xl bg-[#e9f4f2] text-[#087f7b] transition-colors group-hover:bg-[#d9eeea]">
+                    <span className="font-mono text-[13px] font-medium tabular-nums text-[#067069]">{number}</span>
+                    <span className="flex size-10 items-center justify-center rounded-xl bg-[#e9f4f2] text-[#067069] transition-colors group-hover:bg-[#d9eeea]">
                       <Icon aria-hidden="true" className="size-[18px]" strokeWidth={1.8} />
                     </span>
                   </div>
@@ -227,7 +227,7 @@ export function CleanSpaceLanding() {
         >
           <div className="mx-auto grid max-w-[1280px] gap-12 lg:grid-cols-[0.82fr_1.18fr] lg:items-center lg:gap-20">
             <div>
-              <p className="text-sm font-semibold text-[#087f7b]">Administración y supervisión</p>
+              <p className="text-sm font-semibold text-[#067069]">Administración y supervisión</p>
               <h2 id="operation-title" className="mt-4 max-w-[500px] text-4xl font-semibold leading-[1.04] tracking-[-0.055em] text-[#17313b] sm:text-5xl">
                 Información útil para el trabajo diario.
               </h2>
@@ -236,7 +236,7 @@ export function CleanSpaceLanding() {
               </p>
               <a
                 href="#trazabilidad"
-                className="group mt-7 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-[#087f7b] focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#087f7b]"
+                className="group mt-7 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-[#067069] focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#067069]"
               >
                 Ver registros e historial
                 <ArrowRight aria-hidden="true" className="size-4 transition-transform group-hover:translate-x-1" />

@@ -68,6 +68,14 @@ def create_permission(
 ):
     if not db.get(User, data.user_id) or not db.get(Cleanroom, data.cleanroom_id):
         raise HTTPException(400, "Persona o cuarto inválido")
+    existing = db.scalar(
+        select(AccessPermission).where(
+            AccessPermission.user_id == data.user_id,
+            AccessPermission.cleanroom_id == data.cleanroom_id,
+        )
+    )
+    if existing:
+        raise HTTPException(409, "Esta persona ya tiene un permiso para ese cuarto. Edita su vigencia en la lista de permisos.")
     item = AccessPermission(**data.model_dump())
     db.add(item)
     db.commit()

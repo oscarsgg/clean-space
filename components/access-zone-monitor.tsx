@@ -288,7 +288,7 @@ export function AccessZoneMonitor() {
           walkerVisible: true,
           walkerX: 190,
           walkerY: 112,
-          walkerColor: '#0284c7',
+          walkerColor: '#a030a6',
           statusTitle: 'Validando salida en lector…',
           statusDetail: `Identificador ${event.uid}`,
         },
@@ -547,6 +547,8 @@ export function AccessZoneMonitor() {
         <div
           role="alertdialog"
           aria-modal="true"
+          aria-labelledby="security-alert-title"
+          onKeyDown={(event) => { if (event.key === 'Escape') setSecurityAlert(null) }}
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm animate-in fade-in duration-200"
         >
           <div className="w-full max-w-lg rounded-2xl border-2 border-rose-500 bg-white p-6 shadow-2xl dark:bg-[#101e26] dark:border-rose-600">
@@ -565,7 +567,7 @@ export function AccessZoneMonitor() {
                       {securityAlert.time}
                     </span>
                   </div>
-                  <h3 className="mt-1 text-base font-extrabold text-rose-950 dark:text-rose-100">
+                  <h3 id="security-alert-title" className="mt-1 text-base font-extrabold text-rose-950 dark:text-rose-100">
                     {securityAlert.title}
                   </h3>
                 </div>
@@ -627,7 +629,7 @@ export function AccessZoneMonitor() {
                 <Link
                   href="/admin/personas"
                   onClick={() => setSecurityAlert(null)}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#087f7b] bg-[#087f7b]/10 px-3.5 py-2 text-xs font-semibold text-[#087f7b] transition hover:bg-[#087f7b]/20 dark:border-[#2dd4bf] dark:text-[#2dd4bf]"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#067069] bg-[#067069]/10 px-3.5 py-2 text-xs font-semibold text-[#067069] transition hover:bg-[#067069]/20 dark:border-[#2dd4bf] dark:text-[#2dd4bf]"
                 >
                   <UserPlus className="size-3.5" />
                   Asignar tarjeta en Personas
@@ -636,6 +638,7 @@ export function AccessZoneMonitor() {
               <button
                 type="button"
                 onClick={() => setSecurityAlert(null)}
+                autoFocus
                 className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white shadow-md shadow-rose-600/30 transition hover:bg-rose-700"
               >
                 Entendido / Descartar
@@ -685,13 +688,13 @@ export function AccessZoneMonitor() {
       {/* Encabezado */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#087f7b] dark:text-[#2dd4bf]">
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#067069] dark:text-[#2dd4bf]">
             Supervisión · Control de Acceso Físico
           </p>
           <h1 className="mt-1 text-3xl font-semibold tracking-tight text-[#102d3b] dark:text-[#e6f0f2]">
             Monitoreo de esclusas y accesos
           </h1>
-          <p className="mt-1.5 max-w-2xl text-sm text-[#718995] dark:text-[#94adb8]">
+          <p className="mt-1.5 max-w-2xl text-sm text-[#5a6f78] dark:text-[#94adb8]">
             Planos 2D en vivo de esclusas, estado de la Entrada Principal y bitácora unificada conectada a lectores IoT y cámaras.
           </p>
         </div>
@@ -703,7 +706,7 @@ export function AccessZoneMonitor() {
             title={soundEnabled ? 'Silenciar alertas sonoras' : 'Activar alertas sonoras'}
             className="inline-flex items-center gap-1.5 rounded-xl border border-[#dce8eb] bg-white px-3 py-1.5 text-xs font-semibold text-[#29434e] transition hover:bg-[#f4f9f8] dark:border-[#233a47] dark:bg-[#101e26] dark:text-[#e6f0f2]"
           >
-            {soundEnabled ? <Volume2 className="size-3.5 text-[#087f7b]" /> : <VolumeX className="size-3.5 text-slate-400" />}
+            {soundEnabled ? <Volume2 className="size-3.5 text-[#067069]" /> : <VolumeX className="size-3.5 text-slate-400" />}
             {soundEnabled ? 'Sonido activo' : 'Silenciado'}
           </button>
 
@@ -711,12 +714,12 @@ export function AccessZoneMonitor() {
             className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold ${
               realtimeStatus === 'connected'
                 ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300'
-                : 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300'
+                : 'border-yellow-200 bg-yellow-50 text-yellow-800 dark:border-yellow-500/30 dark:bg-yellow-500/15 dark:text-yellow-300'
             }`}
           >
             <span
               className={`size-2 rounded-full ${
-                realtimeStatus === 'connected' ? 'animate-pulse bg-emerald-500' : 'bg-amber-500'
+                realtimeStatus === 'connected' ? 'animate-pulse bg-emerald-500' : 'bg-yellow-500'
               }`}
             />
             {realtimeStatus === 'connected' ? 'Esclusas sincronizadas' : 'Sincronizando…'}
@@ -757,18 +760,18 @@ export function AccessZoneMonitor() {
 
       {/* Planos 2D dinámicos por cada Cleanroom con identificación explícita de Entrada Principal */}
       {summaryLoading ? (
-        <div className="flex min-h-48 items-center justify-center gap-2 rounded-2xl border border-[#e5edf0] bg-white text-sm text-[#718995] dark:border-[#1e3340] dark:bg-[#101e26] dark:text-[#94adb8]">
+        <div className="flex min-h-48 items-center justify-center gap-2 rounded-2xl border border-[#e5edf0] bg-white text-sm text-[#5a6f78] dark:border-[#1e3340] dark:bg-[#101e26] dark:text-[#94adb8]">
           <LoaderCircle className="size-4 animate-spin" />
           Cargando planos de esclusas…
         </div>
       ) : (
         <div className="space-y-3">
-        <div className="flex items-end justify-between gap-3"><div><h2 className="text-base font-semibold tracking-tight text-[#163542] dark:text-[#e6f0f2]">Zonas supervisadas</h2><p className="mt-1 text-xs text-[#82969d] dark:text-[#94adb8]">Ocupación, estado de acceso y lecturas ambientales por cuarto.</p></div><span className="rounded-full border border-[#dce7e8] bg-white px-3 py-1.5 text-xs font-semibold text-[#58727c] dark:border-[#1e3340] dark:bg-[#101e26] dark:text-[#d7e6ea]">{orderedRooms.length} {orderedRooms.length === 1 ? 'cuarto' : 'cuartos'}</span></div>
+        <div className="flex items-end justify-between gap-3"><div><h2 className="text-base font-semibold tracking-tight text-[#163542] dark:text-[#e6f0f2]">Zonas supervisadas</h2><p className="mt-1 text-xs text-[#5a6f78] dark:text-[#94adb8]">Ocupación, estado de acceso y lecturas ambientales por cuarto.</p></div><span className="rounded-full border border-[#dce7e8] bg-white px-3 py-1.5 text-xs font-semibold text-[#58727c] dark:border-[#1e3340] dark:bg-[#101e26] dark:text-[#d7e6ea]">{orderedRooms.length} {orderedRooms.length === 1 ? 'cuarto' : 'cuartos'}</span></div>
         <section aria-label="Zonas de acceso" className="grid grid-cols-1 gap-5 xl:grid-cols-2">
-          {visibleRooms.length === 0 ? <div className="rounded-2xl border border-dashed border-[#d6e3e4] bg-white px-6 py-12 text-center text-sm text-[#718995] dark:border-[#1e3340] dark:bg-[#101e26]">No hay cuartos disponibles para mostrar en esta cuenta.</div> : visibleRooms.map((room, roomIndex) => {
+          {visibleRooms.length === 0 ? <div className="rounded-2xl border border-dashed border-[#d6e3e4] bg-white px-6 py-12 text-center text-sm text-[#5a6f78] dark:border-[#1e3340] dark:bg-[#101e26]">No hay cuartos disponibles para mostrar en esta cuenta.</div> : visibleRooms.map((room, roomIndex) => {
             const anim = zoneStates[room.id] ?? DEFAULT_ANIM
-            const accentHex = roomIndex % 2 === 0 ? '#087f7b' : '#4f46e5'
-            const accentBright = roomIndex % 2 === 0 ? '#2dd4bf' : '#818cf8'
+            const accentHex = roomIndex % 2 === 0 ? '#067069' : '#a030a6'
+            const accentBright = roomIndex % 2 === 0 ? '#2dd4bf' : '#ea75f0'
 
             // Room specific door identification
             const doorIdCode = room.door_id ?? (room.id === 1 ? 'entrada-principal' : `puerta-${room.code.toLowerCase()}`)
@@ -790,7 +793,7 @@ export function AccessZoneMonitor() {
               anim.phase === 'grant'
                 ? '#10b981'
                 : anim.phase === 'exit'
-                  ? '#38bdf8'
+                  ? '#e879f9'
                   : isDenied
                     ? '#f43f5e'
                     : anim.phase === 'anomaly'
@@ -801,11 +804,11 @@ export function AccessZoneMonitor() {
               anim.phase === 'grant'
                 ? 'border-emerald-300 bg-emerald-50/70 dark:border-emerald-500/50 dark:bg-emerald-950/40'
                 : anim.phase === 'exit'
-                  ? 'border-sky-300 bg-sky-50/70 dark:border-sky-500/50 dark:bg-sky-950/40'
+                  ? 'border-fuchsia-300 bg-fuchsia-50/70 dark:border-fuchsia-500/50 dark:bg-fuchsia-950/40'
                   : isDenied
                     ? 'border-rose-400 bg-rose-50 dark:border-rose-500 dark:bg-rose-950/60'
                     : anim.phase === 'anomaly'
-                      ? 'border-amber-300 bg-amber-50/70 dark:border-amber-500/50 dark:bg-amber-950/40'
+                      ? 'border-yellow-300 bg-yellow-50/70 dark:border-yellow-500/50 dark:bg-yellow-950/40'
                       : 'border-[#dce8eb] bg-[#f7fbfa] dark:border-[#1e3340] dark:bg-[#13222b]'
 
             return (
@@ -815,25 +818,25 @@ export function AccessZoneMonitor() {
                   isDenied
                     ? 'border-rose-400 shadow-[0_8px_30px_rgba(244,63,94,0.15)] ring-2 ring-rose-500/20'
                     : 'shadow-[0_8px_24px_rgba(18,49,66,0.04)]'
-                } ${room.id === simulatorRoomId ? `${isDenied ? '' : 'border-[#75bbb1] ring-2 ring-[#087f7b]/10 dark:border-[#2dd4bf]/50 dark:ring-[#2dd4bf]/10'} xl:col-span-2 xl:grid xl:grid-cols-[minmax(0,1.35fr)_minmax(20rem,0.85fr)] xl:items-stretch` : isDenied ? '' : 'border-[#e5edf0] dark:border-[#1e3340]'}`}
+                } ${room.id === simulatorRoomId ? `${isDenied ? '' : 'border-[#75bbb1] ring-2 ring-[#067069]/10 dark:border-[#2dd4bf]/50 dark:ring-[#2dd4bf]/10'} xl:col-span-2 xl:grid xl:grid-cols-[minmax(0,1.35fr)_minmax(20rem,0.85fr)] xl:items-stretch` : isDenied ? '' : 'border-[#e5edf0] dark:border-[#1e3340]'}`}
               >
                 <div>
                   {/* Encabezado del Cuarto y Puerta */}
                   <div className="flex items-center justify-between border-b border-[#edf2f3] px-5 py-4 dark:border-[#1e3340]">
                     <div>
                       <div className="flex flex-wrap items-center gap-2 text-xs">
-                        <span className="rounded-md bg-[#eff8f7] px-2 py-0.5 font-mono font-bold text-[#087f7b] dark:bg-[#13313b] dark:text-[#5eead4]">
+                        <span className="rounded-md bg-[#eff8f7] px-2 py-0.5 font-mono font-bold text-[#067069] dark:bg-[#13313b] dark:text-[#5eead4]">
                           {room.code}
                         </span>
                         <span className="rounded-md bg-[#f2f7f7] px-2 py-0.5 font-semibold text-[#29434e] dark:bg-[#15242e] dark:text-[#d7e6ea]">
                           {room.iso_class}
                         </span>
                         {/* Identificación explícita de la puerta */}
-                        <span className="inline-flex items-center gap-1 rounded-md bg-[#e6f4f3] px-2 py-0.5 font-semibold text-[#087f7b] dark:bg-[#13313b] dark:text-[#2dd4bf]">
+                        <span className="inline-flex items-center gap-1 rounded-md bg-[#e6f4f3] px-2 py-0.5 font-semibold text-[#067069] dark:bg-[#13313b] dark:text-[#2dd4bf]">
                           <DoorOpen className="size-3" />
                           Puerta: {doorDisplayName}
                         </span>
-                        {room.id === simulatorRoomId && <span className="rounded-full bg-[#eaf5f2] px-2 py-0.5 text-[10px] font-semibold text-[#087f7b] dark:bg-[#13313b] dark:text-[#5eead4]">Cuarto seleccionado</span>}
+                        {room.id === simulatorRoomId && <span className="rounded-full bg-[#eaf5f2] px-2 py-0.5 text-[10px] font-semibold text-[#067069] dark:bg-[#13313b] dark:text-[#5eead4]">Cuarto seleccionado</span>}
                       </div>
                       <h2 className="mt-1.5 text-lg font-bold text-[#163542] dark:text-[#e6f0f2]">
                         {room.name}
@@ -841,7 +844,7 @@ export function AccessZoneMonitor() {
                     </div>
 
                     <div className="text-right">
-                      <p className="text-xs text-[#82969d] dark:text-[#94adb8]">Ocupación</p>
+                      <p className="text-xs text-[#5a6f78] dark:text-[#94adb8]">Ocupación</p>
                       <p className="text-base font-bold text-[#163542] dark:text-[#e6f0f2]">
                         {room.current_occupancy} / {room.capacity}
                       </p>
@@ -933,7 +936,7 @@ export function AccessZoneMonitor() {
                         {/* Indicador de nombre de puerta física */}
                         <g transform="translate(148, 134)">
                           <rect width="104" height="14" rx="3" fill="#0f172a" opacity="0.85" />
-                          <text x="52" y="10" textAnchor="middle" fill="#38bdf8" fontSize="8" fontWeight="700" fontFamily="monospace">
+                          <text x="52" y="10" textAnchor="middle" fill="#e879f9" fontSize="8" fontWeight="700" fontFamily="monospace">
                             PUERTA: {doorIdCode}
                           </text>
                         </g>
@@ -970,7 +973,7 @@ export function AccessZoneMonitor() {
                               y="152"
                               width="45"
                               height="8"
-                              fill="#38bdf8"
+                              fill="#e879f9"
                               opacity="0.8"
                             />
                             <rect
@@ -979,7 +982,7 @@ export function AccessZoneMonitor() {
                               y="152"
                               width="45"
                               height="8"
-                              fill="#38bdf8"
+                              fill="#e879f9"
                               opacity="0.8"
                             />
                           </g>
@@ -995,7 +998,7 @@ export function AccessZoneMonitor() {
                               cy="11"
                               r="7"
                               fill="none"
-                              stroke="#38bdf8"
+                              stroke="#e879f9"
                               strokeWidth="2"
                             />
                           )}
@@ -1009,7 +1012,7 @@ export function AccessZoneMonitor() {
                             cx="11"
                             cy="11"
                             r="4"
-                            fill={anim.reader === 'exit' ? '#38bdf8' : '#64748b'}
+                            fill={anim.reader === 'exit' ? '#e879f9' : '#64748b'}
                           />
                           <text
                             x="26"
@@ -1055,7 +1058,7 @@ export function AccessZoneMonitor() {
                           <text
                             x="26"
                             y="15"
-                            className="fill-[#087f7b] font-bold dark:fill-[#2dd4bf]"
+                            className="fill-[#067069] font-bold dark:fill-[#2dd4bf]"
                             fontSize="8.5"
                           >
                             {doorIdCode}
@@ -1082,17 +1085,17 @@ export function AccessZoneMonitor() {
                       <div className={`flex min-h-[120px] flex-col justify-center rounded-2xl border p-3.5 transition ${statusBorder}`}>
                         <div className="flex items-center gap-2">
                           {anim.phase === 'grant' ? (
-                            <CheckCircle2 className="size-4 shrink-0 text-emerald-600 dark:text-emerald-300" />
+                            <CheckCircle2 className="size-4 shrink-0 text-emerald-700 dark:text-emerald-300" />
                           ) : anim.phase === 'exit' ? (
-                            <LogOut className="size-4 shrink-0 text-sky-600 dark:text-sky-300" />
+                            <LogOut className="size-4 shrink-0 text-fuchsia-600 dark:text-fuchsia-300" />
                           ) : anim.phase === 'lockout' ? (
                             <Lock className="size-4 shrink-0 text-rose-600 dark:text-rose-300" />
                           ) : anim.phase === 'deny' ? (
                             <ShieldX className="size-4 shrink-0 text-rose-600 dark:text-rose-300" />
                           ) : anim.phase === 'anomaly' ? (
-                            <AlertTriangle className="size-4 shrink-0 text-amber-600 dark:text-amber-300" />
+                            <AlertTriangle className="size-4 shrink-0 text-yellow-600 dark:text-yellow-300" />
                           ) : (
-                            <DoorOpen className="size-4 shrink-0 text-[#087f7b] dark:text-[#2dd4bf]" />
+                            <DoorOpen className="size-4 shrink-0 text-[#067069] dark:text-[#2dd4bf]" />
                           )}
                           <p className="text-sm font-bold text-[#163542] dark:text-[#e6f0f2]">
                             {anim.statusTitle}
@@ -1116,16 +1119,16 @@ export function AccessZoneMonitor() {
                 {/* Historial reciente de la zona con identificación de persona y puerta */}
                 <div className={`border-t border-[#edf2f3] bg-[#f8fbfb] p-4 dark:border-[#1e3340] dark:bg-[#0d1820] ${room.id === simulatorRoomId ? 'xl:border-l xl:border-t-0 xl:p-5' : ''}`}>
                   <div className="mb-2.5 flex items-center justify-between">
-                    <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#718995] dark:text-[#94adb8]">
+                    <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#5a6f78] dark:text-[#94adb8]">
                       Historial reciente · {doorDisplayName} ({room.code})
                     </h3>
-                    <span className="font-mono text-[11px] text-[#087f7b] dark:text-[#2dd4bf]">
+                    <span className="font-mono text-[11px] text-[#067069] dark:text-[#2dd4bf]">
                       {roomLogs.length} eventos
                     </span>
                   </div>
 
                   {roomLogs.length === 0 ? (
-                    <p className="text-xs text-[#82969d] dark:text-[#94adb8]">
+                    <p className="text-xs text-[#5a6f78] dark:text-[#94adb8]">
                       Aún no hay eventos registrados para esta puerta.
                     </p>
                   ) : (
@@ -1150,7 +1153,7 @@ export function AccessZoneMonitor() {
                                 <span
                                   className={`rounded px-1.5 py-0.2 font-mono text-[9px] font-bold ${
                                     isFacial
-                                      ? 'bg-purple-100 text-purple-800 dark:bg-purple-950/60 dark:text-purple-300'
+                                      ? 'bg-fuchsia-100 text-fuchsia-800 dark:bg-fuchsia-950/60 dark:text-fuchsia-300'
                                       : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
                                   }`}
                                 >
@@ -1160,7 +1163,7 @@ export function AccessZoneMonitor() {
                                   {who}
                                 </p>
                               </div>
-                              <p className="truncate text-[11px] text-[#718995] dark:text-[#94adb8] mt-0.5">
+                              <p className="truncate text-[11px] text-[#5a6f78] dark:text-[#94adb8] mt-0.5">
                                 {evt.direction === 'EXIT' ? 'Salida' : 'Entrada'}
                                 {evt.rfid_uid ? ` · ${evt.rfid_uid}` : ''}
                                 {friendlyReason ? ` · ${friendlyReason}` : ''}
@@ -1176,7 +1179,7 @@ export function AccessZoneMonitor() {
                               >
                                 {evt.result}
                               </span>
-                              <p className="mt-0.5 font-mono text-[10px] text-[#82969d]">
+                              <p className="mt-0.5 font-mono text-[10px] text-[#5a6f78]">
                                 {formatTime(evt.occurred_at)}
                               </p>
                             </div>
@@ -1193,28 +1196,28 @@ export function AccessZoneMonitor() {
         </div>
       )}
 
-      {!summaryLoading && !summaryError && orderedRooms.length > ROOMS_PER_PAGE && <nav aria-label="Paginación de cuartos" className="flex flex-col gap-3 rounded-2xl border border-[#e5edf0] bg-white px-4 py-3 text-xs text-[#718995] shadow-[0_4px_16px_rgba(18,49,66,0.03)] sm:flex-row sm:items-center sm:justify-between sm:px-5 dark:border-[#1e3340] dark:bg-[#101e26] dark:text-[#94adb8]"><span>Cuartos <strong className="font-semibold text-[#29434e] dark:text-[#e6f0f2]">{(activeRoomPage - 1) * ROOMS_PER_PAGE + 1}–{Math.min(activeRoomPage * ROOMS_PER_PAGE, orderedRooms.length)}</strong> de <strong className="font-semibold text-[#29434e] dark:text-[#e6f0f2]">{orderedRooms.length}</strong></span><div className="flex items-center gap-2"><button type="button" disabled={activeRoomPage === 1} onClick={() => setRoomPage(Math.max(1, activeRoomPage - 1))} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[#dce8eb] px-3 font-semibold text-[#36515b] transition hover:bg-[#f4f9f8] disabled:opacity-40 dark:border-[#233a47] dark:text-[#d7e6ea] dark:hover:bg-[#15242e]"><ChevronLeft className="size-3.5" />Anterior</button><span aria-live="polite" className="min-w-14 text-center font-semibold tabular-nums text-[#36515b] dark:text-[#d7e6ea]">{activeRoomPage} / {roomPageCount}</span><button type="button" disabled={activeRoomPage === roomPageCount} onClick={() => setRoomPage(Math.min(roomPageCount, activeRoomPage + 1))} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[#dce8eb] px-3 font-semibold text-[#36515b] transition hover:bg-[#f4f9f8] disabled:opacity-40 dark:border-[#233a47] dark:text-[#d7e6ea] dark:hover:bg-[#15242e]">Siguiente<ChevronRight className="size-3.5" /></button></div></nav>}
+      {!summaryLoading && !summaryError && orderedRooms.length > ROOMS_PER_PAGE && <nav aria-label="Paginación de cuartos" className="flex flex-col gap-3 rounded-2xl border border-[#e5edf0] bg-white px-4 py-3 text-xs text-[#5a6f78] shadow-[0_4px_16px_rgba(18,49,66,0.03)] sm:flex-row sm:items-center sm:justify-between sm:px-5 dark:border-[#1e3340] dark:bg-[#101e26] dark:text-[#94adb8]"><span>Cuartos <strong className="font-semibold text-[#29434e] dark:text-[#e6f0f2]">{(activeRoomPage - 1) * ROOMS_PER_PAGE + 1}–{Math.min(activeRoomPage * ROOMS_PER_PAGE, orderedRooms.length)}</strong> de <strong className="font-semibold text-[#29434e] dark:text-[#e6f0f2]">{orderedRooms.length}</strong></span><div className="flex items-center gap-2"><button type="button" disabled={activeRoomPage === 1} onClick={() => setRoomPage(Math.max(1, activeRoomPage - 1))} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[#dce8eb] px-3 font-semibold text-[#36515b] transition hover:bg-[#f4f9f8] disabled:opacity-40 dark:border-[#233a47] dark:text-[#d7e6ea] dark:hover:bg-[#15242e]"><ChevronLeft className="size-3.5" />Anterior</button><span aria-live="polite" className="min-w-14 text-center font-semibold tabular-nums text-[#36515b] dark:text-[#d7e6ea]">{activeRoomPage} / {roomPageCount}</span><button type="button" disabled={activeRoomPage === roomPageCount} onClick={() => setRoomPage(Math.min(roomPageCount, activeRoomPage + 1))} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[#dce8eb] px-3 font-semibold text-[#36515b] transition hover:bg-[#f4f9f8] disabled:opacity-40 dark:border-[#233a47] dark:text-[#d7e6ea] dark:hover:bg-[#15242e]">Siguiente<ChevronRight className="size-3.5" /></button></div></nav>}
 
       <section aria-label="Bitácora de accesos" className="overflow-hidden rounded-2xl border border-[#dce7e8] bg-white shadow-[0_10px_28px_rgba(16,44,58,0.045)] dark:border-[#1e3340] dark:bg-[#101e26]">
         <div className="flex flex-col gap-4 border-b border-[#e9efef] bg-[#fbfcfc] p-5 dark:border-[#1e3340] dark:bg-[#13222b] lg:flex-row lg:items-center lg:justify-between lg:px-6">
           <div>
-            <div className="flex flex-wrap items-center gap-2.5"><h2 className="text-base font-semibold tracking-tight text-[#163542] dark:text-[#e6f0f2]">Bitácora de accesos</h2><span className="rounded-full bg-[#eaf5f2] px-2.5 py-1 text-[11px] font-semibold text-[#087f7b] dark:bg-[#13313b] dark:text-[#5eead4]">{filteredAccesses.length.toLocaleString('es-MX')} resultados</span></div>
-            <p className="mt-1 text-xs text-[#82969d] dark:text-[#94adb8]">Registros en tiempo real sincronizados desde lectores IoT, terminales RFID y reconocimiento facial.</p>
+            <div className="flex flex-wrap items-center gap-2.5"><h2 className="text-base font-semibold tracking-tight text-[#163542] dark:text-[#e6f0f2]">Bitácora de accesos</h2><span className="rounded-full bg-[#eaf5f2] px-2.5 py-1 text-[11px] font-semibold text-[#067069] dark:bg-[#13313b] dark:text-[#5eead4]">{filteredAccesses.length.toLocaleString('es-MX')} resultados</span></div>
+            <p className="mt-1 text-xs text-[#5a6f78] dark:text-[#94adb8]">Registros en tiempo real sincronizados desde lectores IoT, terminales RFID y reconocimiento facial.</p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             <label className="relative flex items-center">
-              <Search className="pointer-events-none absolute left-3 size-3.5 text-[#82969d]" />
+              <Search className="pointer-events-none absolute left-3 size-3.5 text-[#5a6f78]" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(event) => { setSearchQuery(event.target.value); setAccessPage(1) }}
                 placeholder="Buscar persona, UID o puerta…"
-                className="min-h-10 w-full rounded-xl border border-[#dce8eb] bg-white py-2 pr-3 pl-8 text-xs text-[#163542] outline-none transition focus:border-[#087f7b] focus:ring-4 focus:ring-[#087f7b]/10 dark:border-[#233a47] dark:bg-[#0d1820] dark:text-[#e6f0f2] sm:w-56"
+                className="min-h-10 w-full rounded-xl border border-[#dce8eb] bg-white py-2 pr-3 pl-8 text-xs text-[#163542] outline-none transition focus:border-[#067069] focus:ring-4 focus:ring-[#067069]/10 dark:border-[#233a47] dark:bg-[#0d1820] dark:text-[#e6f0f2] sm:w-56"
               />
             </label>
 
-            <div className="flex items-center gap-1.5 text-xs text-[#718995]">
+            <div className="flex items-center gap-1.5 text-xs text-[#5a6f78]">
               <Filter className="size-3.5" />
             </div>
 
@@ -1222,7 +1225,7 @@ export function AccessZoneMonitor() {
               aria-label="Filtrar por cuarto limpio"
               value={roomFilter}
               onChange={(event) => { setRoomFilter(event.target.value); setAccessPage(1) }}
-              className="min-h-10 rounded-xl border border-[#dce8eb] bg-white px-2.5 py-2 text-xs text-[#29434e] outline-none focus:border-[#087f7b] dark:border-[#233a47] dark:bg-[#0d1820] dark:text-[#e6f0f2]"
+              className="min-h-10 rounded-xl border border-[#dce8eb] bg-white px-2.5 py-2 text-xs text-[#29434e] outline-none focus:border-[#067069] dark:border-[#233a47] dark:bg-[#0d1820] dark:text-[#e6f0f2]"
             >
               <option value="ALL">Todas las salas</option>
               {rooms.map((room) => (
@@ -1236,7 +1239,7 @@ export function AccessZoneMonitor() {
               aria-label="Filtrar por resultado"
               value={resultFilter}
               onChange={(event) => { setResultFilter(event.target.value); setAccessPage(1) }}
-              className="min-h-10 rounded-xl border border-[#dce8eb] bg-white px-2.5 py-2 text-xs text-[#29434e] outline-none focus:border-[#087f7b] dark:border-[#233a47] dark:bg-[#0d1820] dark:text-[#e6f0f2]"
+              className="min-h-10 rounded-xl border border-[#dce8eb] bg-white px-2.5 py-2 text-xs text-[#29434e] outline-none focus:border-[#067069] dark:border-[#233a47] dark:bg-[#0d1820] dark:text-[#e6f0f2]"
             >
               <option value="ALL">Todos los resultados</option>
               <option value="ALLOWED">Permitidos</option>
@@ -1247,7 +1250,7 @@ export function AccessZoneMonitor() {
               aria-label="Filtrar por dirección"
               value={directionFilter}
               onChange={(event) => { setDirectionFilter(event.target.value); setAccessPage(1) }}
-              className="min-h-10 rounded-xl border border-[#dce8eb] bg-white px-2.5 py-2 text-xs text-[#29434e] outline-none focus:border-[#087f7b] dark:border-[#233a47] dark:bg-[#0d1820] dark:text-[#e6f0f2]"
+              className="min-h-10 rounded-xl border border-[#dce8eb] bg-white px-2.5 py-2 text-xs text-[#29434e] outline-none focus:border-[#067069] dark:border-[#233a47] dark:bg-[#0d1820] dark:text-[#e6f0f2]"
             >
               <option value="ALL">Entrada y salida</option>
               <option value="ENTRY">Entrada (ENTRY)</option>
@@ -1256,19 +1259,19 @@ export function AccessZoneMonitor() {
           </div>
         </div>
 
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Tabla de eventos de acceso (desplazable)">
           {accessesLoading ? (
-            <div className="flex items-center justify-center gap-2 py-10 text-xs text-[#718995] dark:text-[#94adb8]">
+            <div className="flex items-center justify-center gap-2 py-10 text-xs text-[#5a6f78] dark:text-[#94adb8]">
               <LoaderCircle className="size-4 animate-spin" />
               Cargando eventos de acceso…
             </div>
           ) : filteredAccesses.length === 0 ? (
-            <p className="py-10 text-center text-xs text-[#82969d] dark:text-[#94adb8]">
+            <p className="py-10 text-center text-xs text-[#5a6f78] dark:text-[#94adb8]">
               No hay eventos que coincidan con los filtros aplicados.
             </p>
           ) : (
             <table className="w-full min-w-[48rem] text-left text-xs">
-              <thead className="border-b border-[#edf2f3] bg-[#f8fbfb] text-[11px] font-semibold uppercase tracking-wider text-[#718995] dark:border-[#1e3340] dark:bg-[#0d1820] dark:text-[#94adb8]">
+              <thead className="border-b border-[#edf2f3] bg-[#f8fbfb] text-[11px] font-semibold uppercase tracking-wider text-[#5a6f78] dark:border-[#1e3340] dark:bg-[#0d1820] dark:text-[#94adb8]">
                 <tr>
                   <th className="px-4 py-3">Fecha y hora</th>
                   <th className="px-4 py-3">Método</th>
@@ -1298,12 +1301,12 @@ export function AccessZoneMonitor() {
                       </td>
                       <td className="px-4 py-3">
                         {isFacial ? (
-                          <span className="inline-flex items-center gap-1 rounded-md bg-purple-50 px-2 py-0.5 text-[10px] font-bold text-purple-700 dark:bg-purple-950/40 dark:text-purple-300">
+                          <span className="inline-flex items-center gap-1 rounded-md bg-fuchsia-50 px-2 py-0.5 text-[10px] font-bold text-fuchsia-700 dark:bg-fuchsia-950/40 dark:text-fuchsia-300">
                             <ScanFace className="size-3" />
                             FACIAL
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 rounded-md bg-[#eff8f7] px-2 py-0.5 text-[10px] font-bold text-[#087f7b] dark:bg-[#13313b] dark:text-[#5eead4]">
+                          <span className="inline-flex items-center gap-1 rounded-md bg-[#eff8f7] px-2 py-0.5 text-[10px] font-bold text-[#067069] dark:bg-[#13313b] dark:text-[#5eead4]">
                             <CreditCard className="size-3" />
                             RFID
                           </span>
@@ -1314,7 +1317,7 @@ export function AccessZoneMonitor() {
                           <span className="font-semibold text-[#163542] dark:text-[#e6f0f2]">
                             {doorCode === 'entrada-principal' ? 'Entrada Principal' : doorCode}
                           </span>
-                          <span className="font-mono text-[10px] text-[#82969d] dark:text-[#94adb8]">
+                          <span className="font-mono text-[10px] text-[#5a6f78] dark:text-[#94adb8]">
                             {room ? room.code : `Sala #${evt.cleanroom_id}`} · {doorCode}
                           </span>
                         </div>
@@ -1325,7 +1328,7 @@ export function AccessZoneMonitor() {
                             {personName}
                           </span>
                           {evt.rfid_uid && (
-                            <span className="font-mono text-[10px] text-[#82969d] dark:text-[#94adb8]">
+                            <span className="font-mono text-[10px] text-[#5a6f78] dark:text-[#94adb8]">
                               UID: {evt.rfid_uid}
                             </span>
                           )}
@@ -1335,8 +1338,8 @@ export function AccessZoneMonitor() {
                         <span
                           className={`inline-flex rounded-md px-2 py-0.5 text-[11px] font-semibold ${
                             evt.direction === 'EXIT'
-                              ? 'bg-sky-50 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300'
-                              : 'bg-[#eff8f7] text-[#087f7b] dark:bg-[#13313b] dark:text-[#5eead4]'
+                              ? 'bg-fuchsia-50 text-fuchsia-700 dark:bg-fuchsia-500/15 dark:text-fuchsia-300'
+                              : 'bg-[#eff8f7] text-[#067069] dark:bg-[#13313b] dark:text-[#5eead4]'
                           }`}
                         >
                           {evt.direction === 'EXIT' ? 'SALIDA' : 'ENTRADA'}
@@ -1367,7 +1370,7 @@ export function AccessZoneMonitor() {
             </table>
           )}
         </div>
-        {!accessesLoading && filteredAccesses.length > 0 && <div className="flex flex-col gap-3 border-t border-[#e9efef] bg-[#fbfcfc] px-5 py-4 text-xs text-[#82969d] dark:border-[#1e3340] dark:bg-[#13222b] dark:text-[#94adb8] sm:flex-row sm:items-center sm:justify-between sm:px-6"><span>Mostrando <strong className="font-semibold text-[#36515b] dark:text-[#d7e6ea]">{(activeAccessPage - 1) * ACCESS_EVENTS_PER_PAGE + 1}–{Math.min(activeAccessPage * ACCESS_EVENTS_PER_PAGE, filteredAccesses.length)}</strong> de <strong className="font-semibold text-[#36515b] dark:text-[#d7e6ea]">{filteredAccesses.length}</strong> coincidencias entre los últimos {accesses.length.toLocaleString('es-MX')} eventos cargados</span><nav aria-label="Paginación de la bitácora" className="flex items-center gap-2"><button type="button" disabled={activeAccessPage === 1} onClick={() => setAccessPage(Math.max(1, activeAccessPage - 1))} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[#dce8eb] bg-white px-3 font-semibold text-[#36515b] transition hover:bg-[#f4f9f8] disabled:cursor-not-allowed disabled:opacity-40 dark:border-[#233a47] dark:bg-[#101e26] dark:text-[#d7e6ea]"><ChevronLeft className="size-3.5" />Anterior</button><span aria-live="polite" className="min-w-14 text-center font-semibold tabular-nums text-[#36515b] dark:text-[#d7e6ea]">{activeAccessPage} / {accessPageCount}</span><button type="button" disabled={activeAccessPage === accessPageCount} onClick={() => setAccessPage(Math.min(accessPageCount, activeAccessPage + 1))} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[#dce8eb] bg-white px-3 font-semibold text-[#36515b] transition hover:bg-[#f4f9f8] disabled:cursor-not-allowed disabled:opacity-40 dark:border-[#233a47] dark:bg-[#101e26] dark:text-[#d7e6ea]">Siguiente<ChevronRight className="size-3.5" /></button></nav></div>}
+        {!accessesLoading && filteredAccesses.length > 0 && <div className="flex flex-col gap-3 border-t border-[#e9efef] bg-[#fbfcfc] px-5 py-4 text-xs text-[#5a6f78] dark:border-[#1e3340] dark:bg-[#13222b] dark:text-[#94adb8] sm:flex-row sm:items-center sm:justify-between sm:px-6"><span>Mostrando <strong className="font-semibold text-[#36515b] dark:text-[#d7e6ea]">{(activeAccessPage - 1) * ACCESS_EVENTS_PER_PAGE + 1}–{Math.min(activeAccessPage * ACCESS_EVENTS_PER_PAGE, filteredAccesses.length)}</strong> de <strong className="font-semibold text-[#36515b] dark:text-[#d7e6ea]">{filteredAccesses.length}</strong> coincidencias entre los últimos {accesses.length.toLocaleString('es-MX')} eventos cargados</span><nav aria-label="Paginación de la bitácora" className="flex items-center gap-2"><button type="button" disabled={activeAccessPage === 1} onClick={() => setAccessPage(Math.max(1, activeAccessPage - 1))} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[#dce8eb] bg-white px-3 font-semibold text-[#36515b] transition hover:bg-[#f4f9f8] disabled:cursor-not-allowed disabled:opacity-40 dark:border-[#233a47] dark:bg-[#101e26] dark:text-[#d7e6ea]"><ChevronLeft className="size-3.5" />Anterior</button><span aria-live="polite" className="min-w-14 text-center font-semibold tabular-nums text-[#36515b] dark:text-[#d7e6ea]">{activeAccessPage} / {accessPageCount}</span><button type="button" disabled={activeAccessPage === accessPageCount} onClick={() => setAccessPage(Math.min(accessPageCount, activeAccessPage + 1))} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[#dce8eb] bg-white px-3 font-semibold text-[#36515b] transition hover:bg-[#f4f9f8] disabled:cursor-not-allowed disabled:opacity-40 dark:border-[#233a47] dark:bg-[#101e26] dark:text-[#d7e6ea]">Siguiente<ChevronRight className="size-3.5" /></button></nav></div>}
       </section>
     </div>
   )
@@ -1389,16 +1392,16 @@ function MiniStat({
   const tones = {
     default: 'bg-[#edf4f5] text-[#36515b] dark:bg-[#1b303a] dark:text-[#d7e6ea]',
     emerald: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300',
-    sky: 'bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-300',
+    sky: 'bg-fuchsia-50 text-fuchsia-700 dark:bg-fuchsia-500/10 dark:text-fuchsia-300',
     rose: 'bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300',
-    teal: 'bg-[#e7f5f2] text-[#087f7b] dark:bg-[#13313b] dark:text-[#2dd4bf]',
+    teal: 'bg-[#e7f5f2] text-[#067069] dark:bg-[#13313b] dark:text-[#2dd4bf]',
   }[accent]
 
   return (
     <article className="rounded-2xl border border-[#e2ebec] bg-white p-4 shadow-[0_5px_18px_rgba(18,49,66,0.035)] dark:border-[#1e3340] dark:bg-[#101e26] sm:p-5">
-      <div className="flex items-start justify-between gap-2"><p className="text-[10px] font-bold uppercase leading-4 tracking-[0.13em] text-[#82969d] dark:text-[#94adb8]">{label}</p><span className={`grid size-9 shrink-0 place-items-center rounded-xl ${tones}`}>{icon}</span></div>
+      <div className="flex items-start justify-between gap-2"><p className="text-[10px] font-bold uppercase leading-4 tracking-[0.13em] text-[#5a6f78] dark:text-[#94adb8]">{label}</p><span className={`grid size-9 shrink-0 place-items-center rounded-xl ${tones}`}>{icon}</span></div>
       <p className="mt-3 text-[1.7rem] font-semibold leading-none tracking-[-0.04em] tabular-nums text-[#163542] dark:text-[#e6f0f2] sm:text-3xl">{value}</p>
-      <p className="mt-2 truncate text-[11px] text-[#82969d] dark:text-[#94adb8]">{detail}</p>
+      <p className="mt-2 truncate text-[11px] text-[#5a6f78] dark:text-[#94adb8]">{detail}</p>
     </article>
   )
 }
@@ -1418,7 +1421,7 @@ function MetricPill({
           : 'border-[#e5edf0] bg-[#f8fbfb] dark:border-[#1e3340] dark:bg-[#13222b]'
       }`}
     >
-      <p className="text-[10px] font-medium text-[#82969d] dark:text-[#94adb8]">{label}</p>
+      <p className="text-[10px] font-medium text-[#5a6f78] dark:text-[#94adb8]">{label}</p>
       <p
         className={`mt-0.5 font-bold ${
           metric && !metric.in_range

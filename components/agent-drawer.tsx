@@ -162,7 +162,7 @@ export function AgentConsole({
             aria-label="Filtrar contexto por cuarto limpio"
             value={selectedRoomId}
             onChange={(event) => setSelectedRoomId(event.target.value)}
-            className="rounded-lg border border-[#dce8eb] bg-[#f7fbfa] px-2.5 py-1.5 text-xs font-medium text-[#29434e] outline-none focus:border-[#087f7b] dark:border-[#233a47] dark:bg-[#13222b] dark:text-[#e6f0f2]"
+            className="rounded-lg border border-[#dce8eb] bg-[#f7fbfa] px-2.5 py-1.5 text-xs font-medium text-[#29434e] outline-none focus:border-[#067069] dark:border-[#233a47] dark:bg-[#13222b] dark:text-[#e6f0f2]"
           >
             <option value="">Todas las salas</option>
             {resolvedRooms.map((room) => (
@@ -184,7 +184,7 @@ export function AgentConsole({
           <button
             type="button"
             onClick={startNewConversation}
-            className="inline-flex items-center gap-1 rounded-lg border border-[#dce8eb] px-2.5 py-1.5 text-xs font-medium text-[#087f7b] transition hover:bg-[#eff8f7] dark:border-[#233a47] dark:text-[#2dd4bf] dark:hover:bg-[#13313b]"
+            className="inline-flex items-center gap-1 rounded-lg border border-[#dce8eb] px-2.5 py-1.5 text-xs font-medium text-[#067069] transition hover:bg-[#eff8f7] dark:border-[#233a47] dark:text-[#2dd4bf] dark:hover:bg-[#13313b]"
           >
             <MessageSquarePlus className="size-3.5" />
             Nueva
@@ -195,7 +195,7 @@ export function AgentConsole({
       {showHistory && (
         <div className="max-h-40 overflow-y-auto rounded-xl border border-[#dce8eb] bg-[#f7fbfa] p-2 dark:border-[#233a47] dark:bg-[#0d1820]">
           {conversations.length === 0 ? (
-            <p className="p-2 text-xs text-[#718995] dark:text-[#94adb8]">
+            <p className="p-2 text-xs text-[#5a6f78] dark:text-[#94adb8]">
               Aún no hay conversaciones guardadas.
             </p>
           ) : (
@@ -207,12 +207,12 @@ export function AgentConsole({
                   onClick={() => void loadConversation(conv.id)}
                   className={`flex items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs transition ${
                     conv.id === conversationId
-                      ? 'bg-[#dff8f5] font-semibold text-[#087f7b] dark:bg-[#13313b] dark:text-[#5eead4]'
+                      ? 'bg-[#dff8f5] font-semibold text-[#067069] dark:bg-[#13313b] dark:text-[#5eead4]'
                       : 'text-[#29434e] hover:bg-white dark:text-[#d7e6ea] dark:hover:bg-[#15242e]'
                   }`}
                 >
                   <span className="truncate">{conv.title || `Conversación #${conv.id}`}</span>
-                  <span className="ml-2 shrink-0 text-[10px] text-[#82969d]">#{conv.id}</span>
+                  <span className="ml-2 shrink-0 text-[10px] text-[#5a6f78]">#{conv.id}</span>
                 </button>
               ))}
             </div>
@@ -222,18 +222,21 @@ export function AgentConsole({
 
       <div
         ref={scrollRef}
+        tabIndex={0}
+        role="log"
+        aria-label="Conversación con el agente"
         className={`flex flex-col gap-3 overflow-y-auto rounded-2xl border border-[#e5edf0] bg-[#f8fbfb] p-3.5 dark:border-[#1e3340] dark:bg-[#0b141a] ${
           compact ? 'h-64' : 'min-h-[300px] flex-1'
         }`}
       >
         {loadingConv ? (
-          <div className="flex flex-1 items-center justify-center gap-2 text-xs text-[#718995] dark:text-[#94adb8]">
+          <div className="flex flex-1 items-center justify-center gap-2 text-xs text-[#5a6f78] dark:text-[#94adb8]">
             <LoaderCircle className="size-4 animate-spin" />
             Cargando conversación…
           </div>
         ) : messages.length === 0 ? (
           <div className="flex items-start gap-2.5">
-            <div className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[#087f7b] text-[10px] font-bold text-white">
+            <div className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[#067069] text-[10px] font-bold text-white">
               IA
             </div>
             <div className="rounded-2xl border border-[#dce8eb] bg-white px-3.5 py-2.5 text-xs leading-relaxed text-[#29434e] shadow-xs dark:border-[#1e3340] dark:bg-[#101e26] dark:text-[#e6f0f2]">
@@ -252,7 +255,7 @@ export function AgentConsole({
                   className={`flex size-7 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${
                     isUser
                       ? 'bg-[#102c3a] text-white dark:bg-[#0ea5e9] dark:text-[#042f2e]'
-                      : 'bg-[#087f7b] text-white dark:bg-[#14b8a6] dark:text-[#042f2e]'
+                      : 'bg-[#067069] text-white dark:bg-[#14b8a6] dark:text-[#042f2e]'
                   }`}
                 >
                   {isUser ? 'TÚ' : 'IA'}
@@ -271,7 +274,7 @@ export function AgentConsole({
                       {msg.references.map((ref, idx) => (
                         <span
                           key={`${ref.type}-${ref.id}-${idx}`}
-                          className="rounded-md bg-[#eff8f7] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#087f7b] dark:bg-[#13313b] dark:text-[#5eead4]"
+                          className="rounded-md bg-[#eff8f7] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#067069] dark:bg-[#13313b] dark:text-[#5eead4]"
                         >
                           {ref.label}
                         </span>
@@ -280,12 +283,12 @@ export function AgentConsole({
                   )}
 
                   {!isUser && msg.pending_command && (
-                    <div className="mt-2.5 rounded-xl border border-amber-200 bg-amber-50/90 p-2.5 text-[#163542] dark:border-amber-500/30 dark:bg-amber-950/40 dark:text-amber-100">
-                      <div className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
+                    <div className="mt-2.5 rounded-xl border border-yellow-200 bg-yellow-50/90 p-2.5 text-[#163542] dark:border-yellow-500/30 dark:bg-yellow-950/40 dark:text-yellow-100">
+                      <div className="flex items-center gap-1.5 text-[11px] font-semibold text-yellow-800 dark:text-yellow-300">
                         <ShieldAlert className="size-3.5 shrink-0" />
                         Confirmación humana requerida
                       </div>
-                      <p className="mt-1 text-[11px] text-amber-900/90 dark:text-amber-200/90">
+                      <p className="mt-1 text-[11px] text-yellow-900/90 dark:text-yellow-200/90">
                         Comando <span className="font-mono font-semibold">{msg.pending_command.command}</span> para dispositivo #{msg.pending_command.device_id}
                       </p>
                       {msg.confirmation_status === 'PENDING' ? (
@@ -294,7 +297,7 @@ export function AgentConsole({
                             type="button"
                             disabled={confirmingId === msg.id}
                             onClick={() => void handleConfirm(msg.id, 'CONFIRM')}
-                            className="inline-flex items-center gap-1 rounded-lg bg-[#087f7b] px-2.5 py-1.5 text-[11px] font-semibold text-white transition hover:bg-[#066c69] disabled:opacity-60"
+                            className="inline-flex items-center gap-1 rounded-lg bg-[#067069] px-2.5 py-1.5 text-[11px] font-semibold text-white transition hover:bg-[#055a55] disabled:opacity-60"
                           >
                             {confirmingId === msg.id ? (
                               <LoaderCircle className="size-3 animate-spin" />
@@ -307,14 +310,14 @@ export function AgentConsole({
                             type="button"
                             disabled={confirmingId === msg.id}
                             onClick={() => void handleConfirm(msg.id, 'CANCEL')}
-                            className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-amber-900 transition hover:bg-amber-100 disabled:opacity-60 dark:border-amber-500/40 dark:bg-transparent dark:text-amber-200 dark:hover:bg-amber-900/40"
+                            className="inline-flex items-center gap-1 rounded-lg border border-yellow-300 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-yellow-900 transition hover:bg-yellow-100 disabled:opacity-60 dark:border-yellow-500/40 dark:bg-transparent dark:text-yellow-200 dark:hover:bg-yellow-900/40"
                           >
                             <X className="size-3" />
                             Cancelar
                           </button>
                         </div>
                       ) : (
-                        <p className="mt-1.5 text-[11px] font-semibold text-[#087f7b] dark:text-[#5eead4]">
+                        <p className="mt-1.5 text-[11px] font-semibold text-[#067069] dark:text-[#5eead4]">
                           Estado: {msg.confirmation_status === 'CONFIRMED' ? 'Confirmado y enviado' : 'Cancelado por supervisor'}
                         </p>
                       )}
@@ -322,7 +325,7 @@ export function AgentConsole({
                   )}
 
                   {msg.created_at && (
-                    <p className={`mt-1 text-[10px] ${isUser ? 'text-slate-300' : 'text-[#82969d] dark:text-[#78909a]'}`}>
+                    <p className={`mt-1 text-[10px] ${isUser ? 'text-slate-300' : 'text-[#5a6f78] dark:text-[#5a6f78]'}`}>
                       {formatTime(msg.created_at)}
                     </p>
                   )}
@@ -333,8 +336,8 @@ export function AgentConsole({
         )}
 
         {sending && (
-          <div className="flex items-center gap-2 text-xs text-[#718995] dark:text-[#94adb8]">
-            <LoaderCircle className="size-3.5 animate-spin text-[#087f7b]" />
+          <div className="flex items-center gap-2 text-xs text-[#5a6f78] dark:text-[#94adb8]">
+            <LoaderCircle className="size-3.5 animate-spin text-[#067069]" />
             Consultando base operativa…
           </div>
         )}
@@ -355,8 +358,8 @@ export function AgentConsole({
             onClick={() => void sendMessage(chip.prompt)}
             className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium transition disabled:opacity-60 ${
               chip.critical
-                ? 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-950/30 dark:text-amber-300 dark:hover:bg-amber-950/50'
-                : 'border-[#dce8eb] bg-[#f7fbfa] text-[#29434e] hover:border-[#087f7b]/40 hover:bg-[#eff8f7] dark:border-[#233a47] dark:bg-[#13222b] dark:text-[#d7e6ea] dark:hover:bg-[#182b36]'
+                ? 'border-yellow-200 bg-yellow-50 text-yellow-800 hover:bg-yellow-100 dark:border-yellow-500/30 dark:bg-yellow-950/30 dark:text-yellow-300 dark:hover:bg-yellow-950/50'
+                : 'border-[#dce8eb] bg-[#f7fbfa] text-[#29434e] hover:border-[#067069]/40 hover:bg-[#eff8f7] dark:border-[#233a47] dark:bg-[#13222b] dark:text-[#d7e6ea] dark:hover:bg-[#182b36]'
             }`}
           >
             {chip.label}
@@ -376,12 +379,12 @@ export function AgentConsole({
           value={input}
           onChange={(event) => setInput(event.target.value)}
           placeholder="Pregunta al agente sobre aforo, accesos o comandos…"
-          className="min-w-0 flex-1 rounded-xl border border-[#dce8eb] bg-white px-3.5 py-2.5 text-xs text-[#163542] outline-none transition focus:border-[#087f7b] focus:ring-4 focus:ring-[#087f7b]/10 dark:border-[#233a47] dark:bg-[#101e26] dark:text-[#e6f0f2]"
+          className="min-w-0 flex-1 rounded-xl border border-[#dce8eb] bg-white px-3.5 py-2.5 text-xs text-[#163542] outline-none transition focus:border-[#067069] focus:ring-4 focus:ring-[#067069]/10 dark:border-[#233a47] dark:bg-[#101e26] dark:text-[#e6f0f2]"
         />
         <button
           type="submit"
           disabled={sending || !input.trim()}
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#087f7b] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[#066c69] disabled:opacity-50"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#067069] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[#055a55] disabled:opacity-50"
         >
           <Send className="size-3.5" />
           Consultar
@@ -416,7 +419,7 @@ export function AgentDrawer({
       >
         <div className="flex items-center justify-between border-b border-[#edf2f3] pb-4 dark:border-[#1e3340]">
           <div className="flex items-center gap-2.5">
-            <div className="flex size-9 items-center justify-center rounded-xl bg-[#dff8f5] text-[#087f7b] dark:bg-[#13313b] dark:text-[#5eead4]">
+            <div className="flex size-9 items-center justify-center rounded-xl bg-[#dff8f5] text-[#067069] dark:bg-[#13313b] dark:text-[#5eead4]">
               <Bot className="size-5" />
             </div>
             <div>
@@ -429,7 +432,7 @@ export function AgentDrawer({
                   Activo
                 </span>
               </div>
-              <p className="text-xs text-[#718995] dark:text-[#94adb8]">
+              <p className="text-xs text-[#5a6f78] dark:text-[#94adb8]">
                 {agentTab === 'local'
                   ? 'Consultas operativas y comandos con confirmación'
                   : 'Edge Agent en tiempo real en ESP32 (192.168.0.19)'}
@@ -453,8 +456,8 @@ export function AgentDrawer({
             onClick={() => setAgentTab('local')}
             className={`flex-1 rounded-lg py-1.5 text-xs font-semibold transition ${
               agentTab === 'local'
-                ? 'bg-white text-[#087f7b] shadow-sm dark:bg-[#101e26] dark:text-[#2dd4bf]'
-                : 'text-[#718995] hover:text-[#163542] dark:text-[#94adb8]'
+                ? 'bg-white text-[#067069] shadow-sm dark:bg-[#101e26] dark:text-[#2dd4bf]'
+                : 'text-[#5a6f78] hover:text-[#163542] dark:text-[#94adb8]'
             }`}
           >
             Agente CleanSpace (Local)
@@ -464,8 +467,8 @@ export function AgentDrawer({
             onClick={() => setAgentTab('esp_claw')}
             className={`flex-1 rounded-lg py-1.5 text-xs font-semibold transition ${
               agentTab === 'esp_claw'
-                ? 'bg-white text-[#087f7b] shadow-sm dark:bg-[#101e26] dark:text-[#2dd4bf]'
-                : 'text-[#718995] hover:text-[#163542] dark:text-[#94adb8]'
+                ? 'bg-white text-[#067069] shadow-sm dark:bg-[#101e26] dark:text-[#2dd4bf]'
+                : 'text-[#5a6f78] hover:text-[#163542] dark:text-[#94adb8]'
             }`}
           >
             Agente ESP-Claw (192.168.0.19)

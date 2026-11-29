@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import useSWR from 'swr'
-import { api, clearSession, getCurrentUserFromToken, saveSession } from '@/lib/api'
+import { api, clearSession, getAccessToken, getCurrentUserFromToken, safeNextPath, saveSession } from '@/lib/api'
 import { userFacingClientError } from '@/lib/user-facing-errors.mjs'
 import {
   ArrowRight,
@@ -25,11 +25,11 @@ import {
 } from 'lucide-react'
 
 function Brand({ light = false }: { light?: boolean }) {
-  return <Link href="/" className="flex items-center gap-3"><div className="flex size-10 items-center justify-center overflow-hidden rounded-xl bg-[#dff8f5]"><img src="/custodia-logo.png" alt="Símbolo de CleanSpace" className="size-full object-cover" /></div><div><div className={`font-serif text-[19px] font-semibold tracking-[-0.03em] ${light ? 'text-white' : 'text-[#102d3b]'}`}>CleanSpace</div><div className={`text-[9px] font-semibold uppercase tracking-[0.24em] ${light ? 'text-slate-300' : 'text-[#77909b]'}`}>CleanSpace</div></div></Link>
+  return <Link href="/" className="flex items-center gap-3"><div className="flex size-10 items-center justify-center overflow-hidden rounded-xl bg-[#dff8f5]"><img src="/custodia-logo.png" alt="Símbolo de CleanSpace" className="size-full object-cover" /></div><div><div className={`font-serif text-[19px] font-semibold tracking-[-0.03em] ${light ? 'text-white' : 'text-[#102d3b]'}`}>CleanSpace</div><div className={`text-[9px] font-semibold uppercase tracking-[0.24em] ${light ? 'text-slate-300' : 'text-[#5a6f78]'}`}>CleanSpace</div></div></Link>
 }
 
 function Shell({ children, eyebrow }: { children: React.ReactNode; eyebrow: string }) {
-  return <main className="min-h-screen bg-[#f4faf9] text-[#102d3b]"><div className="mx-auto flex min-h-screen w-full max-w-7xl flex-col px-5 py-6 sm:px-10 lg:grid lg:grid-cols-[0.85fr_1.15fr] lg:gap-10 lg:px-14"><section className="hidden flex-col justify-between rounded-[2rem] bg-[#102c3a] p-10 lg:flex xl:p-14"><div><Brand light /><div className="mt-28 max-w-md"><p className="text-xs font-bold uppercase tracking-[0.24em] text-[#83d5cc]">{eyebrow}</p><h1 className="mt-5 font-serif text-5xl leading-[1.05] tracking-[-0.04em] text-white xl:text-6xl">El control empieza con una identidad.</h1><p className="mt-6 text-base leading-relaxed text-slate-300">Accesos claros, trazables y pensados para proteger cada operación dentro del cuarto limpio.</p></div></div><p className="text-xs text-slate-400">CleanSpace protege la operación crítica · v1.0</p></section><section className="flex flex-1 flex-col"><div className="flex items-center justify-between"><Brand /><span className="hidden text-xs font-medium text-[#91a5ab] sm:block">¿Necesitas ayuda? Contacta a soporte</span></div><div className="mx-auto flex w-full max-w-[480px] flex-1 flex-col justify-center py-12">{children}</div></section></div></main>
+  return <main className="min-h-screen bg-[#f4faf9] text-[#102d3b]"><div className="mx-auto flex min-h-screen w-full max-w-7xl flex-col px-5 py-6 sm:px-10 lg:grid lg:grid-cols-[0.85fr_1.15fr] lg:gap-10 lg:px-14"><section className="hidden flex-col justify-between rounded-[2rem] bg-[#102c3a] p-10 lg:flex xl:p-14"><div><Brand light /><div className="mt-28 max-w-md"><p className="text-xs font-bold uppercase tracking-[0.24em] text-[#83d5cc]">{eyebrow}</p><p className="mt-5 font-serif text-5xl leading-[1.05] tracking-[-0.04em] text-white xl:text-6xl">El control empieza con una identidad.</p><p className="mt-6 text-base leading-relaxed text-slate-300">Accesos claros, trazables y pensados para proteger cada operación dentro del cuarto limpio.</p></div></div><p className="text-xs text-slate-400">CleanSpace protege la operación crítica · v1.0</p></section><section className="flex flex-1 flex-col"><div className="flex items-center justify-between"><Brand /><span className="hidden text-xs font-medium text-[#5a6f78] sm:block">¿Necesitas ayuda? Contacta a soporte</span></div><div className="mx-auto flex w-full max-w-[480px] flex-1 flex-col justify-center py-12">{children}</div></section></div></main>
 }
 
 export function LoginPage() {
@@ -37,6 +37,7 @@ export function LoginPage() {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const [sessionMessage, setSessionMessage] = useState('')
+  const [nextPath, setNextPath] = useState<string | null>(null)
 
   useEffect(() => {
     if (typeof window === 'undefined') return
@@ -45,6 +46,7 @@ export function LoginPage() {
       setSessionMessage(message)
       window.sessionStorage.removeItem('auth_session_message')
     }
+    setNextPath(safeNextPath(new URLSearchParams(window.location.search).get('next')))
     if (window.history.replaceState && window.location.pathname === '/login') {
       const nextUrl = new URL(window.location.href)
       nextUrl.search = ''
@@ -75,7 +77,7 @@ export function LoginPage() {
         return
       }
       saveSession(session)
-      router.push(destination)
+      router.push(nextPath ?? destination)
     } catch (cause) {
       setError(userFacingClientError(cause))
     } finally {
@@ -83,11 +85,14 @@ export function LoginPage() {
     }
   }
 
-  return <Shell eyebrow="Acceso institucional"><div><p className="text-sm font-semibold text-[#0d9691]">Bienvenido a CleanSpace</p><h2 className="mt-2 text-3xl font-semibold tracking-tight">Ingresa con tus credenciales</h2><p className="mt-2 text-sm leading-relaxed text-[#718995]">Usa tu correo institucional y contraseña para entrar al sistema.</p></div>{sessionMessage && <div className="mt-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 shadow-sm">{sessionMessage}</div>}<div className="mt-8 rounded-3xl border border-[#dcebea] bg-white p-5 shadow-[0_14px_36px_rgba(18,49,66,0.06)] sm:p-6"><div className="mb-5 flex items-center gap-3"><div className="flex size-9 items-center justify-center rounded-xl bg-[#e4f6f3] text-[#087f7b]"><LockKeyhole className="size-4" /></div><div><p className="text-sm font-semibold text-[#29434e]">Acceso seguro</p><p className="text-xs text-[#8a9da5]">Sesión protegida con JWT</p></div></div><form onSubmit={submit} className="flex flex-col gap-5"><label className="flex flex-col gap-2 text-sm font-semibold text-[#36515b]">Correo institucional<div className="relative"><Mail className="absolute left-4 top-1/2 size-4 -translate-y-1/2 text-[#91a5ab]" /><input required type="email" name="email" placeholder="nombre@organizacion.com" className="w-full rounded-xl border border-[#d8e6e6] bg-white py-3.5 pl-11 pr-4 font-normal outline-none focus:border-[#087f7b] focus:ring-4 focus:ring-[#087f7b]/10" /></div></label><label className="flex flex-col gap-2 text-sm font-semibold text-[#36515b]">Contraseña<div className="relative"><LockKeyhole className="absolute left-4 top-1/2 size-4 -translate-y-1/2 text-[#91a5ab]" /><input required name="password" type="password" placeholder="••••••••" className="w-full rounded-xl border border-[#d8e6e6] bg-white py-3.5 pl-11 pr-4 font-normal outline-none focus:border-[#087f7b] focus:ring-4 focus:ring-[#087f7b]/10" /></div></label>{error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-3 text-sm leading-5 text-red-800" aria-live="polite">{error}</p>}<button type="submit" disabled={loading} className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#087f7b] px-4 py-3.5 text-sm font-semibold text-white shadow-[0_6px_16px_rgba(8,127,123,0.22)] transition hover:bg-[#066c69] disabled:cursor-wait disabled:opacity-70">{loading ? 'Conectando...' : 'Ingresar al sistema'} <ArrowRight className="size-4" /></button></form></div><div className="mt-8 flex items-start gap-3 rounded-xl border border-[#dcebea] bg-white/70 p-4"><ShieldCheck className="mt-0.5 size-5 shrink-0 text-[#087f7b]" /><p className="text-xs leading-relaxed text-[#718995]">Tu sesión queda protegida y cada acción se registra para mantener la trazabilidad.</p></div><Link href="/acceso/cuarto-01" className="mt-6 text-center text-sm font-semibold text-[#087f7b] hover:underline">¿Acceso físico? Usa el lector RFID</Link></Shell>
+  return <Shell eyebrow="Acceso institucional"><div><p className="text-sm font-semibold text-[#067069]">Bienvenido a CleanSpace</p><h1 className="mt-2 text-3xl font-semibold tracking-tight">Ingresa con tus credenciales</h1><p className="mt-2 text-sm leading-relaxed text-[#5a6f78]">Usa tu correo institucional y contraseña para entrar al sistema.</p></div>{sessionMessage && <div className="mt-6 rounded-xl border border-yellow-200 bg-yellow-50 px-4 py-3 text-sm text-yellow-900 shadow-sm">{sessionMessage}</div>}<div className="mt-8 rounded-3xl border border-[#dcebea] bg-white p-5 shadow-[0_14px_36px_rgba(18,49,66,0.06)] sm:p-6"><div className="mb-5 flex items-center gap-3"><div className="flex size-9 items-center justify-center rounded-xl bg-[#e4f6f3] text-[#067069]"><LockKeyhole className="size-4" /></div><div><p className="text-sm font-semibold text-[#29434e]">Acceso seguro</p><p className="text-xs text-[#5a6f78]">Sesión protegida con JWT</p></div></div><form onSubmit={submit} className="flex flex-col gap-5"><label className="flex flex-col gap-2 text-sm font-semibold text-[#36515b]">Correo institucional<div className="relative"><Mail className="absolute left-4 top-1/2 size-4 -translate-y-1/2 text-[#5a6f78]" /><input required type="email" name="email" placeholder="nombre@organizacion.com" className="w-full rounded-xl border border-[#d8e6e6] bg-white py-3.5 pl-11 pr-4 font-normal outline-none focus:border-[#067069] focus:ring-4 focus:ring-[#067069]/10" /></div></label><label className="flex flex-col gap-2 text-sm font-semibold text-[#36515b]">Contraseña<div className="relative"><LockKeyhole className="absolute left-4 top-1/2 size-4 -translate-y-1/2 text-[#5a6f78]" /><input required name="password" type="password" placeholder="••••••••" className="w-full rounded-xl border border-[#d8e6e6] bg-white py-3.5 pl-11 pr-4 font-normal outline-none focus:border-[#067069] focus:ring-4 focus:ring-[#067069]/10" /></div></label>{error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-3 text-sm leading-5 text-red-800" aria-live="polite">{error}</p>}<button type="submit" disabled={loading} className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#067069] px-4 py-3.5 text-sm font-semibold text-white shadow-[0_6px_16px_rgba(8,127,123,0.22)] transition hover:bg-[#055a55] disabled:cursor-wait disabled:opacity-70">{loading ? 'Conectando...' : 'Ingresar al sistema'} <ArrowRight className="size-4" /></button></form></div><div className="mt-8 flex items-start gap-3 rounded-xl border border-[#dcebea] bg-white/70 p-4"><ShieldCheck className="mt-0.5 size-5 shrink-0 text-[#067069]" /><p className="text-xs leading-relaxed text-[#5a6f78]">Tu sesión queda protegida y cada acción se registra para mantener la trazabilidad.</p></div><Link href="/acceso/cuarto-01" className="mt-6 text-center text-sm font-semibold text-[#067069] hover:underline">¿Acceso físico? Usa el lector RFID</Link></Shell>
 }
 
 export function RfidAccessPage({ cuartoId }: { cuartoId: string }) {
   const router = useRouter()
+  // La terminal consulta endpoints protegidos: sin sesión se muestra un aviso en vez de expulsar al visitante.
+  const [hasSession, setHasSession] = useState<boolean | null>(null)
+  useEffect(() => { setHasSession(Boolean(getAccessToken())) }, [])
   const [mode, setMode] = useState<'rfid' | 'facial'>('rfid')
   const [reading, setReading] = useState(false)
   const [manualUid, setManualUid] = useState('')
@@ -99,7 +104,7 @@ export function RfidAccessPage({ cuartoId }: { cuartoId: string }) {
   const [cameraError, setCameraError] = useState('')
 
   // Watch for recent card swipe
-  const { data: lastScanned } = useSWR('rfid-last-scanned', api.lastScannedCard, {
+  const { data: lastScanned } = useSWR(hasSession ? 'rfid-last-scanned' : null, api.lastScannedCard, {
     refreshInterval: 1800,
   })
 
@@ -223,12 +228,33 @@ export function RfidAccessPage({ cuartoId }: { cuartoId: string }) {
     }
   }
 
+  if (hasSession === false) {
+    return (
+      <Shell eyebrow="Terminal de acceso físico">
+        <div>
+          <p className="text-sm font-semibold text-[#067069]">Esclusa de acceso · {cuartoId}</p>
+          <h1 className="mt-2 text-3xl font-semibold tracking-tight">Terminal sin sesión activa</h1>
+          <p className="mt-2 text-sm leading-relaxed text-[#5a6f78]">
+            Esta terminal valida tarjetas RFID y reconocimiento facial contra CleanSpace. Para activarla, un supervisor o administrador debe iniciar sesión en este equipo.
+          </p>
+        </div>
+        <div role="note" className="mt-8 flex items-start gap-3 rounded-2xl border border-[#dcebea] bg-white p-5 text-sm text-[#36515b] shadow-sm">
+          <ShieldAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-[#8b6904]" />
+          <p>Mientras no haya sesión, no se concede ningún acceso desde esta pantalla. El lector físico registrado sigue validando de forma independiente.</p>
+        </div>
+        <Link href={`/login?next=${encodeURIComponent(`/acceso/${cuartoId}`)}`} className="mt-6 flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#067069] px-4 py-3.5 text-sm font-semibold text-white hover:bg-[#055a55] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#067069]">
+          Iniciar sesión para activar la terminal <ArrowRight aria-hidden="true" className="size-4" />
+        </Link>
+      </Shell>
+    )
+  }
+
   return (
     <Shell eyebrow="Terminal de acceso físico">
       <div>
-        <p className="text-sm font-semibold text-[#0d9691]">Esclusa de acceso · {cuartoId}</p>
-        <h2 className="mt-2 text-3xl font-semibold tracking-tight">Validación de identidad</h2>
-        <p className="mt-2 text-sm leading-relaxed text-[#718995]">
+        <p className="text-sm font-semibold text-[#067069]">Esclusa de acceso · {cuartoId}</p>
+        <h1 className="mt-2 text-3xl font-semibold tracking-tight">Validación de identidad</h1>
+        <p className="mt-2 text-sm leading-relaxed text-[#5a6f78]">
           Selecciona tu método de autenticación para ingresar a la sala limpia.
         </p>
       </div>
@@ -244,7 +270,7 @@ export function RfidAccessPage({ cuartoId }: { cuartoId: string }) {
           }}
           className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-semibold transition ${
             mode === 'rfid'
-              ? 'bg-[#087f7b] text-white shadow'
+              ? 'bg-[#067069] text-white shadow'
               : 'text-[#58727c] hover:bg-[#f3f8f8]'
           }`}
         >
@@ -259,7 +285,7 @@ export function RfidAccessPage({ cuartoId }: { cuartoId: string }) {
           }}
           className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-semibold transition ${
             mode === 'facial'
-              ? 'bg-[#087f7b] text-white shadow'
+              ? 'bg-[#067069] text-white shadow'
               : 'text-[#58727c] hover:bg-[#f3f8f8]'
           }`}
         >
@@ -279,7 +305,7 @@ export function RfidAccessPage({ cuartoId }: { cuartoId: string }) {
           }`}
         >
           {feedback.tone === 'ok' ? (
-            <Check className="size-5 shrink-0 text-emerald-600" />
+            <Check className="size-5 shrink-0 text-emerald-700" />
           ) : (
             <ShieldAlert className="size-5 shrink-0 text-rose-600" />
           )}
@@ -295,11 +321,11 @@ export function RfidAccessPage({ cuartoId }: { cuartoId: string }) {
               reading ? 'animate-pulse border-[#83d5cc] bg-[#e7f7f5]' : 'border-[#dff1ef] bg-[#f4faf9]'
             }`}
           >
-            <CreditCard className="size-10 text-[#087f7b]" />
+            <CreditCard className="size-10 text-[#067069]" />
           </div>
 
           <p className="mt-4 font-semibold text-[#163542]">Lector de proximidad listo</p>
-          <p className="mt-1 text-xs text-[#718995]">
+          <p className="mt-1 text-xs text-[#5a6f78]">
             Acerca tu tarjeta física al lector o ingresa tu código para validar.
           </p>
 
@@ -309,13 +335,13 @@ export function RfidAccessPage({ cuartoId }: { cuartoId: string }) {
                 value={manualUid}
                 onChange={(e) => setManualUid(e.target.value)}
                 placeholder="Código de tarjeta (ej: CARD-EMP-001)"
-                className="w-full rounded-xl border border-[#dce8eb] bg-[#fbfefe] px-3 py-2 text-xs outline-none focus:border-[#087f7b]"
+                className="w-full rounded-xl border border-[#dce8eb] bg-[#fbfefe] px-3 py-2 text-xs outline-none focus:border-[#067069]"
               />
               <button
                 type="button"
                 disabled={reading || !manualUid.trim()}
                 onClick={() => handleValidateRfid(manualUid)}
-                className="rounded-xl bg-[#087f7b] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#066c69] disabled:opacity-50"
+                className="rounded-xl bg-[#067069] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#055a55] disabled:opacity-50"
               >
                 Validar
               </button>
@@ -346,25 +372,25 @@ export function RfidAccessPage({ cuartoId }: { cuartoId: string }) {
       {/* MODO 2: RECONOCIMIENTO FACIAL */}
       {mode === 'facial' && (
         <div className="mt-6 flex flex-col items-center rounded-3xl border border-[#dcebea] bg-white p-6 text-center shadow-[0_12px_30px_rgba(18,49,66,0.05)]">
-          <div className="relative flex size-44 items-center justify-center overflow-hidden rounded-2xl border-2 border-dashed border-[#087f7b]/40 bg-[#f4faf9]">
+          <div className="relative flex size-44 items-center justify-center overflow-hidden rounded-2xl border-2 border-dashed border-[#067069]/40 bg-[#f4faf9]">
             {cameraActive ? (
               <video ref={videoRef} autoPlay playsInline muted className="size-full object-cover" />
             ) : (
-              <div className="flex flex-col items-center gap-2 text-[#718995]">
-                <ScanFace className="size-12 text-[#087f7b]" />
+              <div className="flex flex-col items-center gap-2 text-[#5a6f78]">
+                <ScanFace className="size-12 text-[#067069]" />
                 <span className="text-xs">Cámara en espera</span>
               </div>
             )}
           </div>
 
-          {cameraError && <p className="mt-2 text-xs text-amber-700">{cameraError}</p>}
+          {cameraError && <p className="mt-2 text-xs text-yellow-700">{cameraError}</p>}
 
           <div className="mt-4 flex flex-col items-center gap-2">
             {!cameraActive ? (
               <button
                 type="button"
                 onClick={startCamera}
-                className="inline-flex items-center gap-2 rounded-xl bg-[#087f7b] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[#066c69]"
+                className="inline-flex items-center gap-2 rounded-xl bg-[#067069] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[#055a55]"
               >
                 <Camera className="size-4" />
                 Activar cámara web
@@ -414,7 +440,7 @@ export function RfidAccessPage({ cuartoId }: { cuartoId: string }) {
         </div>
       )}
 
-      <Link href="/login" className="mt-6 text-center text-sm font-semibold text-[#087f7b] hover:underline">
+      <Link href="/login" className="mt-6 text-center text-sm font-semibold text-[#067069] hover:underline">
         Ingresar con correo y contraseña
       </Link>
     </Shell>
@@ -422,5 +448,5 @@ export function RfidAccessPage({ cuartoId }: { cuartoId: string }) {
 }
 
 export function RfidConfirmedPage({ cuartoId }: { cuartoId: string }) {
-  return <Shell eyebrow="Acceso físico"><div className="text-center"><div className="mx-auto flex size-16 items-center justify-center rounded-full bg-amber-100 text-amber-700"><CreditCard className="size-7" /></div><p className="mt-6 text-sm font-semibold text-amber-700">Sin lectura asociada</p><h2 className="mt-2 text-3xl font-semibold tracking-tight">No se confirmó el acceso</h2><p className="mt-2 text-sm leading-relaxed text-[#718995]">Esta ruta no representa una autorización. El resultado válido se genera y registra únicamente al validar el UID mediante el dispositivo autenticado del cuarto {cuartoId}.</p></div><Link href={`/acceso/${encodeURIComponent(cuartoId)}`} className="mt-6 flex items-center justify-center gap-2 rounded-xl bg-[#087f7b] px-4 py-3.5 text-sm font-semibold text-white hover:bg-[#066c69]">Volver al estado del lector <ArrowRight className="size-4" /></Link></Shell>
+  return <Shell eyebrow="Acceso físico"><div className="text-center"><div className="mx-auto flex size-16 items-center justify-center rounded-full bg-yellow-100 text-yellow-700"><CreditCard className="size-7" /></div><p className="mt-6 text-sm font-semibold text-yellow-700">Sin lectura asociada</p><h1 className="mt-2 text-3xl font-semibold tracking-tight">No se confirmó el acceso</h1><p className="mt-2 text-sm leading-relaxed text-[#5a6f78]">Esta ruta no representa una autorización. El resultado válido se genera y registra únicamente al validar el UID mediante el dispositivo autenticado del cuarto {cuartoId}.</p></div><Link href={`/acceso/${encodeURIComponent(cuartoId)}`} className="mt-6 flex items-center justify-center gap-2 rounded-xl bg-[#067069] px-4 py-3.5 text-sm font-semibold text-white hover:bg-[#055a55]">Volver al estado del lector <ArrowRight className="size-4" /></Link></Shell>
 }

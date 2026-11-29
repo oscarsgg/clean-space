@@ -346,7 +346,14 @@ export function redirectToLogin(message = SESSION_EXPIRED_MESSAGE) {
   if (typeof window.sessionStorage !== 'undefined') {
     window.sessionStorage.setItem('auth_session_message', message)
   }
-  window.location.assign('/login')
+  const here = window.location.pathname + window.location.search
+  window.location.assign(here && here !== '/login' ? `/login?next=${encodeURIComponent(here)}` : '/login')
+}
+
+/** Devuelve una ruta interna segura para regresar tras el login, o null. */
+export function safeNextPath(value: string | null | undefined) {
+  if (!value || !value.startsWith('/') || value.startsWith('//') || value.startsWith('/\\') || value.startsWith('/login')) return null
+  return value
 }
 
 export function decodeJwtPayload(token: string | null): Record<string, unknown> | null {

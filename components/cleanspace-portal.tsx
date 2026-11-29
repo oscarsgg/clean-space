@@ -83,7 +83,7 @@ function PortalNavigation({ role, items, pathname, onNavigate }: {
 
   if (role === 'admin') return <nav aria-label="Navegación de administración" className="mt-7 flex flex-col gap-5">
     {adminSections.map((section) => <div key={section.label}>
-      <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.17em] text-slate-500">{section.label}</p>
+      <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.17em] text-slate-400">{section.label}</p>
       <div className="flex flex-col gap-1">{section.items.map(renderItem)}</div>
     </div>)}
   </nav>
@@ -302,18 +302,21 @@ export default function CleanSpacePortal({ role = 'admin' }: { role?: 'admin' | 
 
   return (
     <div className={`min-h-screen transition-colors ${role === 'admin' ? 'admin-console bg-background text-foreground' : 'bg-[#f6f9f9] text-[#163542] dark:bg-[#0b141a] dark:text-[#e6f0f2]'}`}>
+      <a href="#contenido-principal" className="sr-only z-[60] rounded-lg bg-white px-4 py-3 font-semibold text-[#17313b] focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:outline-2 focus:outline-offset-2 focus:outline-[#067069]">
+        Saltar al contenido
+      </a>
       <aside aria-label="Barra lateral" className={`sidebar-scrollbar fixed inset-y-0 left-0 z-20 hidden min-h-0 flex-col overflow-x-hidden overflow-y-auto overscroll-contain px-4 py-5 dark:bg-[#09151c] lg:flex ${role === 'admin' ? 'w-[280px] border-r border-white/[0.06] bg-[#102c3a]' : 'w-[252px] bg-[#102c3a]'}`}>
         <div className="px-3">
           <Logo />
         </div>
-        <p className="mt-8 px-3 text-[10px] font-bold uppercase tracking-[0.2em] text-slate-500">
+        <p className="mt-8 px-3 text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400">
           {role === 'admin' ? 'Administración' : 'Supervisión'}
         </p>
         <PortalNavigation role={role} items={items} pathname={pathname} />
         <div className="mt-auto shrink-0 pt-4">
           <div className={`rounded-2xl border border-white/10 p-3 ${role === 'admin' ? 'bg-white/[0.04] sm:p-3.5' : 'bg-white/5'}`}>
             <div className="flex items-center gap-3">
-              <div className="flex size-9 items-center justify-center rounded-full bg-[#d8efed] text-xs font-bold text-[#087f7b]">
+              <div className="flex size-9 items-center justify-center rounded-full bg-[#d8efed] text-xs font-bold text-[#067069]">
                 {user.initials}
               </div>
               <div className="min-w-0">
@@ -375,7 +378,7 @@ export default function CleanSpacePortal({ role = 'admin' }: { role?: 'admin' | 
             >
               <Menu className="size-4" />
             </button>
-            <div><p className="text-xs text-[#78909a] dark:text-[#94adb8]">CleanSpace / {role === 'admin' ? 'Administrador' : 'Supervisor'}</p><h2 className="text-sm font-semibold text-[#29434e] dark:text-[#e6f0f2]">{role === 'admin' ? items.find((item) => routeMatchesNavigation(pathname, item.href))?.label ?? 'Resumen' : items.find((item) => item.href === pathname)?.label ?? 'Resumen'}</h2></div>
+            <div><p className="text-xs text-[#5a6f78] dark:text-[#94adb8]">CleanSpace / {role === 'admin' ? 'Administrador' : 'Supervisor'}</p><h2 className="text-sm font-semibold text-[#29434e] dark:text-[#e6f0f2]">{role === 'admin' ? items.find((item) => routeMatchesNavigation(pathname, item.href))?.label ?? 'Resumen' : items.find((item) => item.href === pathname)?.label ?? 'Resumen'}</h2></div>
           </div>
 
           <div className="flex items-center gap-2.5 sm:gap-3">
@@ -387,14 +390,14 @@ export default function CleanSpacePortal({ role = 'admin' }: { role?: 'admin' | 
               title={isDark ? 'Modo claro' : 'Modo oscuro'}
               className="inline-flex items-center gap-1.5 rounded-xl border border-[#dce8eb] bg-[#f7fbfa] px-3 py-2 text-xs font-semibold text-[#29434e] transition hover:bg-[#eff8f7] dark:border-[#233a47] dark:bg-[#13222b] dark:text-[#e6f0f2] dark:hover:bg-[#182b36]"
             >
-              {isDark ? <Sun className="size-3.5 text-amber-400" /> : <Moon className="size-3.5 text-[#087f7b]" />}
+              {isDark ? <Sun className="size-3.5 text-yellow-400" /> : <Moon className="size-3.5 text-[#067069]" />}
               <span className="hidden sm:inline">{isDark ? 'Modo Claro' : 'Modo Oscuro'}</span>
             </button>
 
             <button
               type="button"
               onClick={() => setAgentOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#087f7b] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#066c69]"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#067069] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#055a55]"
             >
               <Bot className="size-3.5" />
               <span>Agente IA</span>
@@ -408,13 +411,13 @@ export default function CleanSpacePortal({ role = 'admin' }: { role?: 'admin' | 
               <Bell className="size-5" />
             </Link>}
 
-            <div className="flex size-8 items-center justify-center rounded-full bg-[#d8efed] text-[10px] font-bold text-[#087f7b] dark:bg-[#13313b] dark:text-[#5eead4]">
+            <div className="flex size-8 items-center justify-center rounded-full bg-[#d8efed] text-[10px] font-bold text-[#067069] dark:bg-[#13313b] dark:text-[#5eead4]">
               {user.initials}
             </div>
           </div>
         </header>
 
-        <main className={`mx-auto p-5 sm:p-8 ${role === 'admin' ? 'max-w-[1520px] lg:p-9' : 'max-w-[1440px]'}`}>
+        <main id="contenido-principal" tabIndex={-1} className={`mx-auto outline-none p-5 sm:p-8 ${role === 'admin' ? 'max-w-[1520px] lg:p-9' : 'max-w-[1440px]'}`}>
           <Content path={pathname} />
         </main>
       </div>

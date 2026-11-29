@@ -22,8 +22,8 @@ type Permission = {
 type Option = { id: number; name: string }
 const PAGE_SIZE = 8
 
-const fieldClass = 'min-h-11 w-full min-w-0 rounded-xl border border-[#cfdcde] bg-white px-3.5 text-sm text-[#163542] outline-none transition placeholder:text-[#91a3a8] focus:border-[#087f7b] focus:ring-4 focus:ring-[#087f7b]/10 disabled:cursor-not-allowed disabled:bg-[#f4f7f7] disabled:opacity-60 dark:border-[#2b4350] dark:bg-[#101e26] dark:text-[#e6f0f2] dark:placeholder:text-[#78919b] dark:disabled:bg-[#15242e]'
-const buttonClass = 'inline-flex items-center justify-center gap-2 rounded-xl bg-[#087f7b] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#066c69] disabled:cursor-not-allowed disabled:opacity-60'
+const fieldClass = 'min-h-11 w-full min-w-0 rounded-xl border border-[#cfdcde] bg-white px-3.5 text-sm text-[#163542] outline-none transition placeholder:text-[#5a6f78] focus:border-[#067069] focus:ring-4 focus:ring-[#067069]/10 disabled:cursor-not-allowed disabled:bg-[#f4f7f7] disabled:opacity-60 dark:border-[#2b4350] dark:bg-[#101e26] dark:text-[#e6f0f2] dark:placeholder:text-[#78919b] dark:disabled:bg-[#15242e]'
+const buttonClass = 'inline-flex items-center justify-center gap-2 rounded-xl bg-[#067069] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#055a55] disabled:cursor-not-allowed disabled:opacity-60'
 
 function recordsFrom(value: unknown): Record<string, unknown>[] {
   if (Array.isArray(value)) return value.filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
@@ -202,6 +202,8 @@ export function AccessPermissionManagement({ personId }: { personId?: number }) 
   }
 
   const removeDoorPermission = async (permId: number) => {
+    const target = doorPermissions.find((item) => item.id === permId)
+    if (!window.confirm(`¿Revocar el acceso${target ? ` de ${target.employee_name || `la tarjeta ${target.rfid_uid}`} a ${target.door_id}` : ''}?`)) return
     setSavingDoor(true)
     try {
       await api.deleteDoorPermission(permId)
@@ -230,10 +232,10 @@ export function AccessPermissionManagement({ personId }: { personId?: number }) 
     {successMessage && <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200">{successMessage}</div>}
 
     {/* Asistente de lectura de tarjetas */}
-    <section className="rounded-2xl border-2 border-[#087f7b]/30 bg-[#eff8f7]/70 p-5 shadow-sm dark:border-[#2dd4bf]/30 dark:bg-[#13313b]/40">
+    <section className="rounded-2xl border-2 border-[#067069]/30 bg-[#eff8f7]/70 p-5 shadow-sm dark:border-[#2dd4bf]/30 dark:bg-[#13313b]/40">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-start sm:items-center gap-3">
-          <div className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-[#087f7b] text-white shadow-md">
+          <div className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-[#067069] text-white shadow-md">
             <CreditCard className="size-6" />
           </div>
           <div>
@@ -261,7 +263,7 @@ export function AccessPermissionManagement({ personId }: { personId?: number }) 
           <button
             type="button"
             onClick={() => setRfidUidInput(lastScannedCard.uid ?? '')}
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#087f7b] px-4 py-2.5 text-xs font-bold text-white shadow transition hover:bg-[#066c69]"
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#067069] px-4 py-2.5 text-xs font-bold text-white shadow transition hover:bg-[#055a55]"
           >
             <CreditCard className="size-4" />
             Asignar tarjeta: {lastScannedCard.uid}
@@ -270,7 +272,7 @@ export function AccessPermissionManagement({ personId }: { personId?: number }) 
       </div>
 
       {/* Formulario para autorizar acceso */}
-      <form onSubmit={assignDoorPermission} className="mt-5 grid gap-3 border-t border-[#087f7b]/15 pt-4 sm:grid-cols-4 dark:border-[#2dd4bf]/20">
+      <form onSubmit={assignDoorPermission} className="mt-5 grid gap-3 border-t border-[#067069]/15 pt-4 sm:grid-cols-4 dark:border-[#2dd4bf]/20">
         <label className="flex flex-col gap-1.5 text-xs font-semibold text-[#29434e] dark:text-[#e6f0f2]">
           Empleado
           <select
@@ -313,7 +315,7 @@ export function AccessPermissionManagement({ personId }: { personId?: number }) 
           <button
             type="submit"
             disabled={savingDoor}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#087f7b] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#066c69] disabled:opacity-60 shadow"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#067069] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#055a55] disabled:opacity-60 shadow"
           >
             {savingDoor && <LoaderCircle className="size-3.5 animate-spin" />}
             Autorizar acceso
@@ -328,19 +330,19 @@ export function AccessPermissionManagement({ personId }: { personId?: number }) 
           <button
             type="button"
             onClick={() => void mutateDoorPerms()}
-            className="text-[11px] text-[#087f7b] hover:underline dark:text-[#2dd4bf]"
+            className="text-[11px] text-[#067069] hover:underline dark:text-[#2dd4bf]"
           >
             Recargar
           </button>
         </div>
         {doorPermissions.length === 0 ? (
-          <p className="p-4 text-center text-xs text-[#82969d]">No hay permisos asignados para esta puerta.</p>
+          <p className="p-4 text-center text-xs text-[#5a6f78]">No hay permisos asignados para esta puerta.</p>
         ) : (
           <ul className="divide-y divide-[#edf2f3] dark:divide-[#1e3340] max-h-56 overflow-y-auto">
             {doorPermissions.map((dp) => (
               <li key={dp.id} className="flex items-center justify-between px-3.5 py-2.5">
                 <div className="flex items-center gap-3">
-                  <div className="flex size-7 items-center justify-center rounded-lg bg-[#eff8f7] text-[#087f7b] dark:bg-[#13313b] dark:text-[#2dd4bf]">
+                  <div className="flex size-7 items-center justify-center rounded-lg bg-[#eff8f7] text-[#067069] dark:bg-[#13313b] dark:text-[#2dd4bf]">
                     <UserRound className="size-4" />
                   </div>
                   <div>
@@ -349,12 +351,12 @@ export function AccessPermissionManagement({ personId }: { personId?: number }) 
                         {dp.employee_name || 'Tarjeta registrada'}
                       </span>
                       {dp.department && (
-                        <span className="text-[11px] text-[#82969d] dark:text-[#94adb8]">
+                        <span className="text-[11px] text-[#5a6f78] dark:text-[#94adb8]">
                           ({dp.department})
                         </span>
                       )}
                     </div>
-                    <div className="flex items-center gap-2 text-[11px] text-[#718995] dark:text-[#94adb8]">
+                    <div className="flex items-center gap-2 text-[11px] text-[#5a6f78] dark:text-[#94adb8]">
                       <span>Tarjeta: <code className="font-mono font-bold text-[#163542] dark:text-[#e6f0f2]">{dp.rfid_uid}</code></span>
                       <span>•</span>
                       <span>Puerta: {dp.door_id}</span>
@@ -369,10 +371,11 @@ export function AccessPermissionManagement({ personId }: { personId?: number }) 
                   <button
                     type="button"
                     onClick={() => void removeDoorPermission(dp.id)}
-                    className="p-1.5 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 rounded"
+                    className="grid size-9 place-items-center rounded-lg text-red-700 hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-950/30"
                     title="Revocar permiso"
+                    aria-label={`Revocar acceso de ${dp.employee_name || dp.rfid_uid} a ${dp.door_id}`}
                   >
-                    <Trash2 className="size-3.5" />
+                    <Trash2 aria-hidden="true" className="size-3.5" />
                   </button>
                 </div>
               </li>
@@ -388,7 +391,7 @@ export function AccessPermissionManagement({ personId }: { personId?: number }) 
       <div className="flex items-start gap-3 border-b border-border bg-muted/40 px-5 py-4 sm:px-6"><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent text-accent-foreground"><ShieldCheck className="size-5" /></span><div><p className="text-xs font-bold uppercase tracking-[0.13em] text-primary">Nueva asignación</p><h2 className="mt-0.5 text-lg font-semibold tracking-tight text-card-foreground">Conceder acceso a un cuarto</h2><p className="mt-1 text-sm text-muted-foreground">Las fechas son opcionales. Si las dejas vacías, el permiso no tendrá límite de vigencia.</p></div></div>
       <div className="p-5 sm:p-6">
       {loadError && <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">No se pudieron cargar las opciones: {userFacingClientError(loadError)}</div>}
-      {personId && !selectedPerson && !peopleLoading && <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">No encontramos a esta persona en el directorio cargado.</div>}
+      {personId && !selectedPerson && !peopleLoading && <div className="mb-4 rounded-xl border border-yellow-200 bg-yellow-50 px-4 py-3 text-sm text-yellow-900">No encontramos a esta persona en el directorio cargado.</div>}
       <form onSubmit={createPermission} className="grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {!personId && <label className="flex min-w-0 flex-col gap-2 text-sm font-semibold text-foreground xl:col-span-2"><span className="inline-flex items-center gap-2"><UserRound className="size-4 text-primary" />Persona autorizada</span><select className={fieldClass} required name="user_id" defaultValue="" disabled={peopleLoading || Boolean(peopleError)}><option value="" disabled>Selecciona una persona</option>{people.map((person) => <option key={person.id} value={person.id}>{person.full_name || person.name || person.email || `Persona #${person.id}`}{person.status === 'INACTIVE' ? ' · inactiva' : ''}</option>)}</select></label>}
         <label className="flex min-w-0 flex-col gap-2 text-sm font-semibold text-foreground xl:col-span-2"><span className="inline-flex items-center gap-2"><DoorOpen className="size-4 text-primary" />Cuarto de acceso</span><select className={fieldClass} required name="cleanroom_id" defaultValue="" disabled={roomsLoading || Boolean(roomsError)}><option value="" disabled>Selecciona un cuarto</option>{rooms.map((room) => <option key={room.id} value={room.id}>{room.name} · {room.code}</option>)}</select></label>
@@ -401,7 +404,7 @@ export function AccessPermissionManagement({ personId }: { personId?: number }) 
     <CreateConfirmDialog open={confirmCreate} title="Crear permiso de acceso" description={`Confirma la asignación para ${personId ? selectedPerson?.full_name ?? `persona #${personId}` : 'la persona seleccionada'} en el cuarto indicado. La vigencia puede ser ilimitada si dejaste las fechas vacías.`} loading={saving} onCancel={() => { setConfirmCreate(false); pendingPermission.current = null }} onConfirm={() => void confirmPermission()} />
 
     <section className="overflow-hidden rounded-2xl border border-[#e5edf0] bg-white shadow-[0_8px_24px_rgba(18,49,66,0.04)]">
-      <div className="flex items-center justify-between border-b border-[#edf2f3] px-5 py-4"><div><h2 className="font-semibold text-[#163542]">Permisos registrados</h2><p className="mt-1 text-xs text-[#82969d]">{visiblePermissions.length} resultados</p></div><button type="button" aria-label="Actualizar permisos" onClick={() => void Promise.all([mutatePermissions(), mutatePeople(), mutateRooms()])} className="rounded-lg p-2 text-[#58727c] hover:bg-[#f3f8f8]"><RefreshCw className="size-4" /></button></div>
+      <div className="flex items-center justify-between border-b border-[#edf2f3] px-5 py-4"><div><h2 className="font-semibold text-[#163542]">Permisos registrados</h2><p className="mt-1 text-xs text-[#5a6f78]">{visiblePermissions.length} resultados</p></div><button type="button" aria-label="Actualizar permisos" onClick={() => void Promise.all([mutatePermissions(), mutatePeople(), mutateRooms()])} className="rounded-lg p-2 text-[#58727c] hover:bg-[#f3f8f8]"><RefreshCw className="size-4" /></button></div>
       <AdminFilterBar className="m-4">
         <AdminField label="Buscar persona o cuarto" className="min-w-[14rem] flex-1"><span className="relative flex items-center"><Search aria-hidden="true" className="absolute left-3 size-4 text-muted-foreground" /><input className={`${adminInputClass} pl-9`} value={search} onChange={(event) => { setSearch(event.target.value); setPage(1) }} placeholder="Nombre, correo o código" /></span></AdminField>
         {!personId && <AdminField label="Cuarto" className="sm:min-w-52"><select className={adminInputClass} value={filterRoom} onChange={(event) => { setFilterRoom(event.target.value); setPage(1) }}><option value="">Todos los cuartos</option>{rooms.map((room) => <option key={room.id} value={room.id}>{room.code} · {room.name}</option>)}</select></AdminField>}

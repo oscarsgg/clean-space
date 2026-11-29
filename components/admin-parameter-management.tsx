@@ -21,7 +21,7 @@ export function AdminParameterManagement() {
   const rooms = Array.isArray(data) ? data : []
   const [roomId, setRoomId] = useState('')
   const selected = rooms.find((room) => String(room.id) === roomId)
-  return <main className="min-w-0 space-y-6">
+  return <div className="min-w-0 space-y-6">
     <AdminPageHeader eyebrow="Administración · monitoreo ambiental" title="Parámetros por cuarto" description="Define los rangos de referencia que se usan para interpretar las lecturas ambientales de cada espacio." />
     {error && <AdminError error={error} fallback="No se pudieron cargar los cuartos." />}
     {isLoading ? <AdminLoading label="Cargando cuartos…" /> : rooms.length ? <>
@@ -33,7 +33,7 @@ export function AdminParameterManagement() {
       </section>
       {selected ? <ParameterEditor key={selected.id} room={selected} /> : <div className="flex min-h-48 flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-card/60 px-6 py-10 text-center"><span className="grid size-11 place-items-center rounded-xl bg-accent text-accent-foreground"><SlidersHorizontal className="size-5" /></span><p className="mt-4 text-sm font-semibold text-card-foreground">Selecciona un cuarto para empezar</p><p className="mt-1 max-w-md text-sm leading-6 text-muted-foreground">Aquí podrás revisar, habilitar y ajustar los límites de cada variable ambiental.</p></div>}
     </> : <AdminEmpty title="No hay cuartos disponibles" description="Registra un cuarto antes de definir sus parámetros ambientales." />}
-  </main>
+  </div>
 }
 
 function ParameterEditor({ room }: { room: ApiRoom }) {

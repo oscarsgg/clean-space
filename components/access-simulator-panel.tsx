@@ -28,6 +28,14 @@ export type SimulatedZoneFeedback = {
 }
 
 
+// Credenciales de cuentas del sistema (RfidCard) creadas por seed_data: son las que valida /iot/simular-acceso.
+const UID_PRESETS = [
+  { uid: '04-A1-B2-C3', label: 'UID con permiso · 04-A1-B2-C3' },
+  { uid: '04-D4-E5-F6', label: 'UID con permiso · 04-D4-E5-F6' },
+  { uid: '04-11-22-33', label: 'UID de supervisión · 04-11-22-33' },
+  { uid: 'FF-00-DE-AD', label: 'UID sin registro · FF-00-DE-AD' },
+]
+
 export function AccessSimulatorPanel({
   rooms,
   onSimulationEvent,
@@ -59,15 +67,9 @@ function AccessSimulatorCard({
 
   const [expanded, setExpanded] = useState(true)
   const [selectedRoomId, setSelectedRoomId] = useState<number | null>(null)
-  const [uid, setUid] = useState<string>('CARD-EMP-001')
+  const [uid, setUid] = useState<string>(UID_PRESETS[0].uid)
   const [busyAction, setBusyAction] = useState<string | null>(null)
   const [feedback, setFeedback] = useState<{ tone: 'ok' | 'warn' | 'err'; text: string } | null>(null)
-
-  useEffect(() => {
-    if (doorPerms.length > 0 && (!uid || uid === 'CARD-EMP-001')) {
-      setUid(doorPerms[0].rfid_uid)
-    }
-  }, [doorPerms, uid])
 
   useEffect(() => {
     if (selectedRoomId !== null && !rooms.some((r) => r.id === selectedRoomId)) {
@@ -279,15 +281,15 @@ function AccessSimulatorCard({
     <section className="rounded-2xl border border-[#d5e7e3] bg-white p-4 shadow-[0_8px_22px_rgba(16,44,58,0.035)] dark:border-[#1e4145] dark:bg-[#101e26]">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <div className="flex size-8 items-center justify-center rounded-xl bg-[#087f7b] text-white dark:bg-[#14b8a6] dark:text-[#042f2e]">
+          <div className="flex size-8 items-center justify-center rounded-xl bg-[#067069] text-white dark:bg-[#14b8a6] dark:text-[#042f2e]">
             <Cpu className="size-4" />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h3 className="text-sm font-semibold text-[#163542] dark:text-[#e6f0f2]">
+              <h2 className="text-sm font-semibold text-[#163542] dark:text-[#e6f0f2]">
                 Validación y pruebas de acceso
-              </h3>
-              <span className="rounded-full bg-[#eaf5f2] px-2.5 py-1 text-[10px] font-semibold text-[#087f7b] dark:bg-[#13313b] dark:text-[#5eead4]">
+              </h2>
+              <span className="rounded-full bg-[#eaf5f2] px-2.5 py-1 text-[10px] font-semibold text-[#067069] dark:bg-[#13313b] dark:text-[#5eead4]">
                 Control multi-método
               </span>
             </div>
@@ -308,7 +310,7 @@ function AccessSimulatorCard({
       </div>
 
       {expanded && (
-        <div className="mt-4 flex flex-col gap-3 border-t border-[#087f7b]/15 pt-4 dark:border-[#2dd4bf]/15">
+        <div className="mt-4 flex flex-col gap-3 border-t border-[#067069]/15 pt-4 dark:border-[#2dd4bf]/15">
           <div className="grid gap-3 sm:grid-cols-3">
             <label className="flex flex-col gap-1 text-xs font-medium text-[#29434e] dark:text-[#d7e6ea]">
               <span>Cuarto limpio objetivo</span>
@@ -319,7 +321,7 @@ function AccessSimulatorCard({
                   setSelectedRoomId(roomId)
                   onRoomSelectionChange?.(roomId)
                 }}
-                className="rounded-xl border border-[#dce8eb] bg-white px-3 py-2 text-xs text-[#163542] outline-none focus:border-[#087f7b] dark:border-[#233a47] dark:bg-[#101e26] dark:text-[#e6f0f2]"
+                className="rounded-xl border border-[#dce8eb] bg-white px-3 py-2 text-xs text-[#163542] outline-none focus:border-[#067069] dark:border-[#233a47] dark:bg-[#101e26] dark:text-[#e6f0f2]"
               >
                 <option value="">Seleccione un cuarto</option>
                 {rooms.map((room) => (
@@ -333,19 +335,28 @@ function AccessSimulatorCard({
             <label className="flex flex-col gap-1 text-xs font-medium text-[#29434e] dark:text-[#d7e6ea]">
               <span>Tarjeta registrada</span>
               <select
-                value={doorPerms.some((item) => item.rfid_uid === uid) ? uid : ''}
+                value={uid}
                 onChange={(event) => {
                   if (event.target.value) setUid(event.target.value)
                 }}
-                className="rounded-xl border border-[#dce8eb] bg-white px-3 py-2 text-xs text-[#163542] outline-none focus:border-[#087f7b] dark:border-[#233a47] dark:bg-[#101e26] dark:text-[#e6f0f2]"
+                className="rounded-xl border border-[#dce8eb] bg-white px-3 py-2 text-xs text-[#163542] outline-none focus:border-[#067069] dark:border-[#233a47] dark:bg-[#101e26] dark:text-[#e6f0f2]"
               >
-                {doorPerms.map((dp) => (
-                  <option key={dp.id} value={dp.rfid_uid}>
-                    {dp.rfid_uid} · {dp.employee_name || 'Personal'}
-                  </option>
-                ))}
+                <optgroup label="Credenciales de cuentas (validación por cuarto)">
+                  {UID_PRESETS.map((preset) => (
+                    <option key={preset.uid} value={preset.uid}>{preset.label}</option>
+                  ))}
+                </optgroup>
+                {doorPerms.length > 0 && (
+                  <optgroup label="Tarjetas de puerta (lector IoT; aquí se validan como cuenta)">
+                    {doorPerms.map((dp) => (
+                      <option key={dp.id} value={dp.rfid_uid}>
+                        {dp.rfid_uid} · {dp.employee_name || 'Personal'}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
                 <option value="TAG-NO-REGISTRADA">TAG-NO-REGISTRADA · Tarjeta no registrada</option>
-                {!doorPerms.some((item) => item.rfid_uid === uid) && uid !== 'TAG-NO-REGISTRADA' && (
+                {!UID_PRESETS.some((item) => item.uid === uid) && !doorPerms.some((item) => item.rfid_uid === uid) && uid !== 'TAG-NO-REGISTRADA' && (
                   <option value={uid}>UID manual: {uid}</option>
                 )}
               </select>
@@ -358,7 +369,7 @@ function AccessSimulatorCard({
                 value={uid}
                 onChange={(event) => setUid(event.target.value)}
                 placeholder="A1B2C3D4"
-                className="rounded-xl border border-[#dce8eb] bg-white px-3 py-2 font-mono text-xs text-[#163542] outline-none focus:border-[#087f7b] dark:border-[#233a47] dark:bg-[#101e26] dark:text-[#e6f0f2]"
+                className="rounded-xl border border-[#dce8eb] bg-white px-3 py-2 font-mono text-xs text-[#163542] outline-none focus:border-[#067069] dark:border-[#233a47] dark:bg-[#101e26] dark:text-[#e6f0f2]"
               />
             </label>
           </div>
@@ -391,7 +402,7 @@ function AccessSimulatorCard({
               type="button"
               disabled={!activeRoom || busyAction !== null}
               onClick={() => void runThreeStrikesLock()}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-amber-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-amber-700 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-yellow-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-yellow-700 disabled:opacity-50"
             >
               {busyAction === 'lock' ? <LoaderCircle className="size-3.5 animate-spin" /> : <Lock className="size-3.5" />}
               Probar bloqueo
@@ -434,7 +445,7 @@ function AccessSimulatorCard({
               type="button"
               disabled={!activeRoom || busyAction !== null}
               onClick={() => void runFacialSimulation('deny')}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-purple-700 px-3 py-2 text-xs font-semibold text-white transition hover:bg-purple-800 disabled:opacity-50 shadow"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-fuchsia-700 px-3 py-2 text-xs font-semibold text-white transition hover:bg-fuchsia-800 disabled:opacity-50 shadow"
             >
               {busyAction === 'facial-deny' ? <LoaderCircle className="size-3.5 animate-spin" /> : <ShieldAlert className="size-3.5" />}
               Facial desconocido (Generar Alerta)
@@ -448,7 +459,7 @@ function AccessSimulatorCard({
                 feedback.tone === 'err'
                   ? 'border-red-200 bg-red-50 text-red-800 dark:border-red-500/30 dark:bg-red-950/40 dark:text-red-200'
                   : feedback.tone === 'warn'
-                    ? 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-500/30 dark:bg-amber-950/40 dark:text-amber-200'
+                    ? 'border-yellow-200 bg-yellow-50 text-yellow-900 dark:border-yellow-500/30 dark:bg-yellow-950/40 dark:text-yellow-200'
                     : 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-950/40 dark:text-emerald-200'
               }`}
             >

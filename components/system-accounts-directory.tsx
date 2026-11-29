@@ -10,7 +10,7 @@ import { AdminKpi, AdminPageHeader, AdminStatusBadge } from '@/components/admin-
 
 type RoleOption = { code: string; name: string }
 const PAGE_SIZE = 9
-const inputClass = 'min-h-11 w-full rounded-xl border border-[#dce8eb] bg-white px-3 py-2.5 text-sm text-[#163542] outline-none transition focus:border-[#087f7b] focus:ring-4 focus:ring-[#087f7b]/10 dark:border-[#233a47] dark:bg-[#101e26] dark:text-[#e6f0f2]'
+const inputClass = 'min-h-11 w-full rounded-xl border border-[#dce8eb] bg-white px-3 py-2.5 text-sm text-[#163542] outline-none transition focus:border-[#067069] focus:ring-4 focus:ring-[#067069]/10 dark:border-[#233a47] dark:bg-[#101e26] dark:text-[#e6f0f2]'
 
 function listFrom(value: unknown): Record<string, unknown>[] {
   if (Array.isArray(value)) return value.filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))

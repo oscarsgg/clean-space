@@ -8,8 +8,8 @@ type StatusTone = 'success' | 'warning' | 'info' | 'danger' | 'neutral'
 
 const TONE_STYLES = {
   success: 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300',
-  warning: 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300',
-  info: 'border-sky-200 bg-sky-50 text-sky-800 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-300',
+  warning: 'border-yellow-200 bg-yellow-50 text-yellow-900 dark:border-yellow-500/30 dark:bg-yellow-500/10 dark:text-yellow-300',
+  info: 'border-fuchsia-200 bg-fuchsia-50 text-fuchsia-800 dark:border-fuchsia-500/30 dark:bg-fuchsia-500/10 dark:text-fuchsia-300',
   danger: 'border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300',
   neutral: 'border-slate-200 bg-slate-100 text-slate-700 dark:border-slate-600 dark:bg-slate-700/40 dark:text-slate-200',
 } as const
@@ -18,7 +18,7 @@ export function AdminStatusBadge({ value, kind = 'status' }: { value: unknown; k
   const status = statusPresentation(value, kind)
   const tone = status.tone as StatusTone
   return <span className={`inline-flex min-h-6 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${TONE_STYLES[tone]}`}>
-    <span aria-hidden="true" className={`size-1.5 rounded-full ${tone === 'success' ? 'bg-emerald-600' : tone === 'warning' ? 'bg-amber-600' : tone === 'info' ? 'bg-sky-600' : tone === 'danger' ? 'bg-rose-600' : 'bg-slate-500'}`} />
+    <span aria-hidden="true" className={`size-1.5 rounded-full ${tone === 'success' ? 'bg-emerald-600' : tone === 'warning' ? 'bg-yellow-600' : tone === 'info' ? 'bg-fuchsia-600' : tone === 'danger' ? 'bg-rose-600' : 'bg-slate-500'}`} />
     {status.label}
   </span>
 }
@@ -71,7 +71,7 @@ export function AdminKpi({ label, value, detail, icon, tone = 'teal' }: {
   icon: ReactNode
   tone?: 'teal' | 'blue' | 'amber' | 'rose' | 'slate'
 }) {
-  const iconTone = { teal: 'bg-teal-50 text-teal-800 dark:bg-teal-500/10 dark:text-teal-300', blue: 'bg-sky-50 text-sky-800 dark:bg-sky-500/10 dark:text-sky-300', amber: 'bg-amber-50 text-amber-900 dark:bg-amber-500/10 dark:text-amber-300', rose: 'bg-rose-50 text-rose-800 dark:bg-rose-500/10 dark:text-rose-300', slate: 'bg-slate-100 text-slate-700 dark:bg-slate-700/40 dark:text-slate-200' }[tone]
+  const iconTone = { teal: 'bg-teal-50 text-teal-800 dark:bg-teal-500/10 dark:text-teal-300', blue: 'bg-fuchsia-50 text-fuchsia-800 dark:bg-fuchsia-500/10 dark:text-fuchsia-300', amber: 'bg-yellow-50 text-yellow-900 dark:bg-yellow-500/10 dark:text-yellow-300', rose: 'bg-rose-50 text-rose-800 dark:bg-rose-500/10 dark:text-rose-300', slate: 'bg-slate-100 text-slate-700 dark:bg-slate-700/40 dark:text-slate-200' }[tone]
   return <article className="relative min-w-0 overflow-hidden rounded-2xl border border-border bg-card p-4 shadow-[0_12px_34px_rgba(16,44,58,0.035)] sm:p-5">
     <div className="flex items-start justify-between gap-3"><p className="text-[11px] font-bold uppercase leading-4 tracking-[0.11em] text-muted-foreground">{label}</p><span className={`grid size-9 shrink-0 place-items-center rounded-xl ${iconTone}`}>{icon}</span></div>
     <p className="mt-3 text-[1.8rem] font-semibold leading-none tracking-[-0.04em] tabular-nums text-card-foreground sm:text-3xl">{value}</p>

@@ -451,10 +451,10 @@ def simulate_facial_access(data: FacialSimulateIn, session: Session = Depends(ge
         if not emp:
             emp = session.scalar(select(Employee).where(Employee.isActive.is_(True)).order_by(Employee.id))
         emp_name = f"{emp.firstName} {emp.lastName}" if emp else "Carlos Mendez"
-        emp_id = emp.id if emp else 1
+        emp_id = emp.id if emp else None
 
         access_log = AccessLog(
-            rfid_uid=f"FACE-{emp_id}",
+            rfid_uid=f"FACE-{emp_id or 'DEMO'}",
             render_id=door_id,
             access_status="granted",
             created_at=date.today(),
@@ -466,7 +466,7 @@ def simulate_facial_access(data: FacialSimulateIn, session: Session = Depends(ge
             employee_id=emp_id,
             cleanroom_id=cleanroom_id,
             door_id=door_id,
-            rfid_uid=f"FACE-{emp_id}",
+            rfid_uid=f"FACE-{emp_id or 'DEMO'}",
             person_name=emp_name,
             event_type="FACIAL",
             direction="ENTRY",

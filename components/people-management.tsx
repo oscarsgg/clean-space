@@ -27,9 +27,9 @@ import { SystemAccountsDirectory } from '@/components/system-accounts-directory'
 type RoleOption = { code: string; name: string }
 
 const inputClass =
-  'w-full rounded-xl border border-[#dce8eb] bg-white px-3.5 py-2.5 text-sm text-[#163542] outline-none transition-all placeholder:text-[#94adb8] focus:border-[#087f7b] focus:ring-4 focus:ring-[#087f7b]/10 dark:border-[#233a47] dark:bg-[#13222b] dark:text-[#e6f0f2]'
+  'w-full rounded-xl border border-[#dce8eb] bg-white px-3.5 py-2.5 text-sm text-[#163542] outline-none transition-all placeholder:text-[#94adb8] focus:border-[#067069] focus:ring-4 focus:ring-[#067069]/10 dark:border-[#233a47] dark:bg-[#13222b] dark:text-[#e6f0f2]'
 const buttonPrimaryClass =
-  'inline-flex items-center justify-center gap-2 rounded-xl bg-[#087f7b] px-4 py-2.5 text-sm font-semibold text-white shadow transition hover:bg-[#066c69] disabled:opacity-60 dark:bg-[#0d9488] dark:hover:bg-[#0f766e]'
+  'inline-flex items-center justify-center gap-2 rounded-xl bg-[#067069] px-4 py-2.5 text-sm font-semibold text-white shadow transition hover:bg-[#055a55] disabled:opacity-60 dark:bg-[#0f766e] dark:hover:bg-[#115e59]'
 
 function listFrom(value: unknown): Record<string, unknown>[] {
   if (Array.isArray(value)) {
@@ -302,13 +302,13 @@ export function PeopleManagement() {
       {/* Encabezado */}
       <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#087f7b] dark:text-[#2dd4bf]">
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#067069] dark:text-[#2dd4bf]">
             Administración · Identidad y Control de Acceso
           </p>
           <h1 className="mt-1 text-3xl font-semibold tracking-tight text-[#163542] dark:text-[#e6f0f2]">
             Personas autorizadas
           </h1>
-          <p className="mt-2 text-sm text-[#718995] dark:text-[#94adb8]">
+          <p className="mt-2 text-sm text-[#5a6f78] dark:text-[#94adb8]">
             Gestiona a los trabajadores con acceso a cuartos limpios, asigna sus tarjetas y administra sus permisos.
           </p>
         </div>
@@ -331,35 +331,43 @@ export function PeopleManagement() {
       </header>
 
       {/* Selector de Pestañas: Personal y Trabajadores vs Cuentas del Sistema */}
-      <div className="flex border-b border-[#dce8eb] dark:border-[#233a47]">
+      <div role="tablist" aria-label="Tipo de personas" className="flex overflow-x-auto border-b border-[#dce8eb] dark:border-[#233a47]">
         <button
           type="button"
+          role="tab"
+          id="tab-workers"
+          aria-selected={activeTab === 'workers'}
+          aria-controls="panel-workers"
           onClick={() => {
             setActiveTab('workers')
             setQuery('')
           }}
           className={`flex items-center gap-2 border-b-2 px-5 py-3 text-sm font-semibold transition ${
             activeTab === 'workers'
-              ? 'border-[#087f7b] text-[#087f7b] dark:border-[#2dd4bf] dark:text-[#2dd4bf]'
-              : 'border-transparent text-[#718995] hover:text-[#163542] dark:text-[#94adb8] dark:hover:text-[#e6f0f2]'
+              ? 'border-[#067069] text-[#067069] dark:border-[#2dd4bf] dark:text-[#2dd4bf]'
+              : 'border-transparent text-[#5a6f78] hover:text-[#163542] dark:text-[#94adb8] dark:hover:text-[#e6f0f2]'
           }`}
         >
-          <UserRound className="size-4" />
+          <UserRound aria-hidden="true" className="size-4" />
           Personal y trabajadores ({employees.length})
         </button>
         <button
           type="button"
+          role="tab"
+          id="tab-system"
+          aria-selected={activeTab === 'system'}
+          aria-controls="panel-system"
           onClick={() => {
             setActiveTab('system')
             setQuery('')
           }}
           className={`flex items-center gap-2 border-b-2 px-5 py-3 text-sm font-semibold transition ${
             activeTab === 'system'
-              ? 'border-[#087f7b] text-[#087f7b] dark:border-[#2dd4bf] dark:text-[#2dd4bf]'
-              : 'border-transparent text-[#718995] hover:text-[#163542] dark:text-[#94adb8] dark:hover:text-[#e6f0f2]'
+              ? 'border-[#067069] text-[#067069] dark:border-[#2dd4bf] dark:text-[#2dd4bf]'
+              : 'border-transparent text-[#5a6f78] hover:text-[#163542] dark:text-[#94adb8] dark:hover:text-[#e6f0f2]'
           }`}
         >
-          <ShieldCheck className="size-4" />
+          <ShieldCheck aria-hidden="true" className="size-4" />
           Cuentas del sistema (Admin y Supervisores) ({systemPeople.length})
         </button>
       </div>
@@ -378,20 +386,20 @@ export function PeopleManagement() {
 
       {/* PESTAÑA 1: PERSONAL AUTORIZADO (TRABAJADORES) */}
       {activeTab === 'workers' && (
-        <div className="flex flex-col gap-6">
+        <div id="panel-workers" role="tabpanel" aria-labelledby="tab-workers" className="flex flex-col gap-6">
           {/* Formulario desplegable para agregar nuevo trabajador */}
           {showAddWorker && (
-            <section className="rounded-2xl border-2 border-[#087f7b]/30 bg-[#eff8f7]/60 p-5 shadow-sm dark:border-[#2dd4bf]/30 dark:bg-[#13313b]/40">
-              <div className="flex items-center justify-between border-b border-[#087f7b]/15 pb-3 dark:border-[#2dd4bf]/20">
+            <section className="rounded-2xl border-2 border-[#067069]/30 bg-[#eff8f7]/60 p-5 shadow-sm dark:border-[#2dd4bf]/30 dark:bg-[#13313b]/40">
+              <div className="flex items-center justify-between border-b border-[#067069]/15 pb-3 dark:border-[#2dd4bf]/20">
                 <div className="flex items-center gap-2">
-                  <div className="flex size-9 items-center justify-center rounded-xl bg-[#087f7b] text-white">
+                  <div className="flex size-9 items-center justify-center rounded-xl bg-[#067069] text-white">
                     <UserPlus className="size-5" />
                   </div>
                   <div>
                     <h2 className="text-base font-bold text-[#163542] dark:text-[#e6f0f2]">
                       Registrar nuevo trabajador autorizado
                     </h2>
-                    <p className="text-xs text-[#718995] dark:text-[#94adb8]">
+                    <p className="text-xs text-[#5a6f78] dark:text-[#94adb8]">
                       Registra los datos del trabajador, vincula su tarjeta de acceso y autoriza la entrada al cuarto limpio.
                     </p>
                   </div>
@@ -399,9 +407,10 @@ export function PeopleManagement() {
                 <button
                   type="button"
                   onClick={() => setShowAddWorker(false)}
-                  className="rounded-lg p-1 text-[#718995] hover:bg-black/5 dark:text-[#94adb8]"
+                  aria-label="Ocultar formulario de registro"
+                  className="grid size-10 place-items-center rounded-lg text-[#5a6f78] hover:bg-black/5 dark:text-[#94adb8]"
                 >
-                  <X className="size-5" />
+                  <X aria-hidden="true" className="size-5" />
                 </button>
               </div>
 
@@ -441,18 +450,19 @@ export function PeopleManagement() {
 
                 <div className="flex flex-col gap-1.5 text-xs font-semibold text-[#29434e] sm:col-span-2 dark:text-[#e6f0f2]">
                   <div className="flex items-center justify-between">
-                    <span>Código de tarjeta RFID (UID)</span>
+                    <label htmlFor="worker-card-uid">Código de tarjeta RFID (UID)</label>
                     {lastScannedCard?.uid && (
                       <button
                         type="button"
                         onClick={() => setCardUid(lastScannedCard.uid ?? '')}
-                        className="text-[11px] font-semibold text-[#087f7b] hover:underline dark:text-[#2dd4bf]"
+                        className="text-[11px] font-semibold text-[#067069] hover:underline dark:text-[#2dd4bf]"
                       >
                         Usar tarjeta detectada: {lastScannedCard.uid}
                       </button>
                     )}
                   </div>
                   <input
+                    id="worker-card-uid"
                     value={cardUid}
                     onChange={(e) => setCardUid(e.target.value)}
                     placeholder="Ej: A1B2C3D4 o CARD-EMP-005"
@@ -486,18 +496,19 @@ export function PeopleManagement() {
 
           {/* Modal rápido para asignar tarjeta a un trabajador existente */}
           {assigningWorker && (
-            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm">
-              <div className="w-full max-w-md rounded-2xl border border-[#dce8eb] bg-white p-5 shadow-2xl dark:border-[#233a47] dark:bg-[#101e26]">
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm" onKeyDown={(event) => { if (event.key === 'Escape') setAssigningWorker(null) }}>
+              <div role="dialog" aria-modal="true" aria-labelledby="assign-card-title" className="w-full max-w-md rounded-2xl border border-[#dce8eb] bg-white p-5 shadow-2xl dark:border-[#233a47] dark:bg-[#101e26]">
                 <div className="flex items-center justify-between border-b border-[#edf2f3] pb-3 dark:border-[#1e3340]">
-                  <h3 className="font-bold text-[#163542] dark:text-[#e6f0f2]">
+                  <h3 id="assign-card-title" className="font-bold text-[#163542] dark:text-[#e6f0f2]">
                     Asignar tarjeta a {assigningWorker.name}
                   </h3>
                   <button
                     type="button"
                     onClick={() => setAssigningWorker(null)}
-                    className="p-1 text-[#82969d] hover:text-[#163542]"
+                    aria-label="Cerrar"
+                    className="grid size-10 place-items-center rounded-lg text-[#5a6f78] hover:bg-[#f3f8f8] hover:text-[#163542] dark:hover:bg-[#182b36]"
                   >
-                    <X className="size-5" />
+                    <X aria-hidden="true" className="size-5" />
                   </button>
                 </div>
 
@@ -510,7 +521,7 @@ export function PeopleManagement() {
                       <button
                         type="button"
                         onClick={() => setAssignCardUid(lastScannedCard.uid ?? '')}
-                        className="rounded bg-[#087f7b] px-2 py-1 font-semibold text-white dark:bg-[#0d9488]"
+                        className="rounded bg-[#067069] px-2 py-1 font-semibold text-white dark:bg-[#0f766e]"
                       >
                         Usar
                       </button>
@@ -567,14 +578,14 @@ export function PeopleManagement() {
                 <h2 className="font-semibold text-[#163542] dark:text-[#e6f0f2]">
                   Directorio de personal autorizado
                 </h2>
-                <p className="mt-0.5 text-xs text-[#82969d] dark:text-[#94adb8]">
+                <p className="mt-0.5 text-xs text-[#5a6f78] dark:text-[#94adb8]">
                   {filteredEmployees.length} trabajadores registrados
                 </p>
               </div>
 
               <div className="flex items-center gap-2">
                 <label className="relative flex min-w-0 flex-1 items-center sm:w-64">
-                  <Search className="absolute left-3 size-4 text-[#82969d]" />
+                  <Search className="absolute left-3 size-4 text-[#5a6f78]" />
                   <input
                     aria-label="Buscar personas"
                     className={`${inputClass} pl-9`}
@@ -599,18 +610,18 @@ export function PeopleManagement() {
             </div>
 
             {employeesLoading ? (
-              <div className="p-10 text-center text-sm text-[#82969d]">Cargando personal autorizado…</div>
+              <div className="p-10 text-center text-sm text-[#5a6f78]">Cargando personal autorizado…</div>
             ) : employeesError ? (
               <div role="alert" className="p-8 text-sm text-red-700">
                 No se pudo cargar el personal: {employeesError instanceof Error ? employeesError.message : 'Error de API'}
               </div>
             ) : filteredEmployees.length === 0 ? (
               <div className="p-10 text-center">
-                <div className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-[#eff8f7] text-[#087f7b] dark:bg-[#13313b] dark:text-[#2dd4bf]">
+                <div className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-[#eff8f7] text-[#067069] dark:bg-[#13313b] dark:text-[#2dd4bf]">
                   <UserRound className="size-5" />
                 </div>
                 <p className="mt-3 font-semibold text-[#29434e] dark:text-[#e6f0f2]">No hay personas que coincidan</p>
-                <p className="mt-1 text-sm text-[#82969d] dark:text-[#94adb8]">Registra un trabajador para autorizar su acceso.</p>
+                <p className="mt-1 text-sm text-[#5a6f78] dark:text-[#94adb8]">Registra un trabajador para autorizar su acceso.</p>
               </div>
             ) : (
               <ul className="divide-y divide-[#edf2f3] dark:divide-[#1e3340]">
@@ -621,7 +632,7 @@ export function PeopleManagement() {
 
                   return (
                     <li key={emp.id} className="flex flex-col gap-4 px-5 py-4 sm:flex-row sm:items-center">
-                      <div className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-[#eff8f7] text-[#087f7b] dark:bg-[#13313b] dark:text-[#2dd4bf]">
+                      <div className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-[#eff8f7] text-[#067069] dark:bg-[#13313b] dark:text-[#2dd4bf]">
                         <UserRound className="size-6" />
                       </div>
 
@@ -641,7 +652,7 @@ export function PeopleManagement() {
                           </span>
                         </div>
 
-                        <p className="text-xs text-[#718995] dark:text-[#94adb8]">{emp.department}</p>
+                        <p className="text-xs text-[#5a6f78] dark:text-[#94adb8]">{emp.department}</p>
 
                         <div className="mt-2 flex flex-wrap items-center gap-2">
                           {assignedTags.length > 0 ? (
@@ -650,7 +661,7 @@ export function PeopleManagement() {
                                 key={uid}
                                 className="inline-flex items-center gap-1 rounded-lg border border-[#dce8eb] bg-[#f8fbfa] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#163542] dark:border-[#233a47] dark:bg-[#13222b] dark:text-[#e6f0f2]"
                               >
-                                <CreditCard className="size-3 text-[#087f7b] dark:text-[#2dd4bf]" />
+                                <CreditCard className="size-3 text-[#067069] dark:text-[#2dd4bf]" />
                                 {uid}
                               </span>
                             ))
@@ -658,7 +669,7 @@ export function PeopleManagement() {
                             <button
                               type="button"
                               onClick={() => setAssigningWorker({ id: emp.id, name: `${emp.firstName} ${emp.lastName}` })}
-                              className="inline-flex items-center gap-1 rounded-lg border border-dashed border-[#087f7b]/40 px-2 py-0.5 text-[11px] font-semibold text-[#087f7b] hover:bg-[#eff8f7] dark:border-[#2dd4bf]/40 dark:text-[#2dd4bf] dark:hover:bg-[#13313b]"
+                              className="inline-flex items-center gap-1 rounded-lg border border-dashed border-[#067069]/40 px-2 py-0.5 text-[11px] font-semibold text-[#067069] hover:bg-[#eff8f7] dark:border-[#2dd4bf]/40 dark:text-[#2dd4bf] dark:hover:bg-[#13313b]"
                             >
                               <Plus className="size-3" />
                               Asignar tarjeta
@@ -666,7 +677,7 @@ export function PeopleManagement() {
                           )}
 
                           {assignedDoors.length > 0 && (
-                            <span className="inline-flex items-center gap-1 text-[11px] text-[#82969d] dark:text-[#94adb8]">
+                            <span className="inline-flex items-center gap-1 text-[11px] text-[#5a6f78] dark:text-[#94adb8]">
                               <DoorOpen className="size-3" />
                               {assignedDoors.join(', ')}
                             </span>
@@ -694,10 +705,11 @@ export function PeopleManagement() {
                           type="button"
                           disabled={isBusy}
                           onClick={() => void handleDeleteWorker(emp)}
-                          className="p-1.5 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 rounded"
+                          className="grid size-10 place-items-center rounded-lg text-red-700 hover:bg-red-50 disabled:opacity-60 dark:text-red-300 dark:hover:bg-red-950/30"
                           title="Eliminar trabajador"
+                          aria-label={`Eliminar a ${emp.firstName} ${emp.lastName}`}
                         >
-                          <Trash2 className="size-4" />
+                          <Trash2 aria-hidden="true" className="size-4" />
                         </button>
                       </div>
                     </li>
@@ -710,7 +722,7 @@ export function PeopleManagement() {
       )}
 
       {/* PESTAÑA 2: CUENTAS DEL SISTEMA (directorio de main) */}
-      {activeTab === 'system' && <SystemAccountsDirectory embedded />}
+      {activeTab === 'system' && <div id="panel-system" role="tabpanel" aria-labelledby="tab-system"><SystemAccountsDirectory embedded /></div>}
     </div>
   )
 }
