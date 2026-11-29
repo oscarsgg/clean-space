@@ -9,7 +9,7 @@ from app.api.v1.iot import telemetry
 from app.core.dependencies import accessible_room_ids, current_user, ensure_room_access, output, require, utcnow
 from app.core.security import create_token
 from app.db.database import get_db
-from app.models import AccessEvent, Alert, Command, Device, SensorReading
+from app.models import AccessEvent, Alert, Command, Device, SensorReading, User
 from app.schemas.iot import TelemetryBatch
 from app.schemas.monitoring import CommandIn, ReadingIn
 from app.services.realtime import publish_event
@@ -106,7 +106,26 @@ def access_events(
     if cleanroom_id is not None:
         ensure_room_access(user, cleanroom_id)
         query = query.where(AccessEvent.cleanroom_id == cleanroom_id)
-    return output(db.scalars(query).all())
+    events = db.scalars(query).all()
+    results = []
+    for ev in events:
+        out = output(ev)
+        if not out.get("door_id"):
+            out["door_id"] = "entrada-principal"
+        if not out.get("person_name"):
+            if ev.user_id:
+                u = db.get(User, ev.user_id)
+                if u:
+                    out["person_name"] = u.full_name
+            elif getattr(ev, "employee_id", None):
+                from app.models.employee import Employee
+                emp = db.get(Employee, ev.employee_id)
+                if emp:
+                    out["person_name"] = f"{emp.firstName} {emp.lastName}"
+            elif getattr(ev, "rfid_uid", None):
+                out["person_name"] = f"Tarjeta {ev.rfid_uid}"
+        results.append(out)
+    return results
 
 
 @router.get("/avisos")

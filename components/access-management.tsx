@@ -3,11 +3,12 @@
 import { useRef, useState, type FormEvent } from 'react'
 import Link from 'next/link'
 import useSWR from 'swr'
-import { CalendarClock, ChevronLeft, ChevronRight, DoorOpen, LoaderCircle, RefreshCw, Search, ShieldCheck, UserRound } from 'lucide-react'
+import { CalendarClock, ChevronLeft, ChevronRight, Cpu, CreditCard, DoorOpen, Key, LoaderCircle, Radio, RefreshCw, Search, ShieldCheck, Trash2, UserRound } from 'lucide-react'
 import { api, type ApiPerson, type ApiRoom } from '@/lib/api'
 import { userFacingClientError } from '@/lib/user-facing-errors.mjs'
 import { AdminFilterBar, AdminField, AdminStatusBadge, adminInputClass } from '@/components/admin-ui'
 import { CreateConfirmDialog } from '@/components/admin-creation-ui'
+import { FacialEnrollment } from '@/components/facial-enrollment'
 
 type Permission = {
   id: number
@@ -55,9 +56,14 @@ export function AccessPermissionManagement({ personId }: { personId?: number }) 
   const { data: peopleData, error: peopleError, isLoading: peopleLoading, mutate: mutatePeople } = useSWR('permission-people', () => api.people('?page=1&size=100'))
   const { data: roomsData, error: roomsError, isLoading: roomsLoading, mutate: mutateRooms } = useSWR<ApiRoom[]>('permission-rooms', api.rooms)
   const { data: permissionData, error: permissionError, isLoading: permissionsLoading, mutate: mutatePermissions } = useSWR('access-permissions', api.permissions)
+  const { data: lastScannedCard, mutate: mutateLastScanned } = useSWR('rfid-last-scanned', api.lastScannedCard, { refreshInterval: 2500 })
+  const { data: doorPermsData, mutate: mutateDoorPerms } = useSWR('door-permissions', () => api.doorPermissions())
+  const { data: employeesData } = useSWR('employees-list', api.employees)
+
   const [saving, setSaving] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
   const [successMessage, setSuccessMessage] = useState('')
+  const [savingDoor, setSavingDoor] = useState(false)
   const [search, setSearch] = useState('')
   const [filterRoom, setFilterRoom] = useState('')
   const [filterStatus, setFilterStatus] = useState('ALL')
@@ -65,9 +71,16 @@ export function AccessPermissionManagement({ personId }: { personId?: number }) 
   const [confirmCreate, setConfirmCreate] = useState(false)
   const pendingPermission = useRef<{ form: HTMLFormElement; userId: number; cleanroomId: number; validFrom: string; validUntil: string } | null>(null)
 
+  // IoT Door Permission Form State
+  const [rfidUidInput, setRfidUidInput] = useState('')
+  const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>('')
+  const [selectedDoorId, setSelectedDoorId] = useState('entrada-principal')
+
   const people = recordsFrom(peopleData) as unknown as ApiPerson[]
   const rooms = Array.isArray(roomsData) ? roomsData : []
   const permissions = recordsFrom(permissionData) as unknown as Permission[]
+  const doorPermissions = Array.isArray(doorPermsData) ? doorPermsData : []
+  const employees = Array.isArray(employeesData) ? employeesData : []
   const statusCode = (permission: Permission) => !permission.enabled ? 'INACTIVE' : permission.valid_until && new Date(permission.valid_until) <= new Date() ? 'EXPIRED' : permission.valid_from && new Date(permission.valid_from) > new Date() ? 'SCHEDULED' : 'ACTIVE'
   const visiblePermissions = permissions.filter((permission) => {
     if (personId && permission.user_id !== personId) return false
@@ -151,6 +164,56 @@ export function AccessPermissionManagement({ personId }: { personId?: number }) 
     }
   }
 
+  const assignDoorPermission = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!rfidUidInput.trim() || !selectedEmployeeId) {
+      setErrorMessage('Selecciona un empleado e ingresa o detecta un UID de tarjeta RFID.')
+      return
+    }
+    setSavingDoor(true)
+    setErrorMessage('')
+    setSuccessMessage('')
+    try {
+      try {
+        await api.createRfidTag({
+          uid: rfidUidInput.trim(),
+          employee_id: Number(selectedEmployeeId),
+          isActive: true,
+        })
+      } catch {
+        // Ignorar si el tag ya existía previamente
+      }
+
+      await api.createDoorPermission({
+        rfid_uid: rfidUidInput.trim(),
+        door_id: selectedDoorId.trim(),
+        employee_id: Number(selectedEmployeeId),
+        is_active: true,
+      })
+      await mutateDoorPerms()
+      await mutateLastScanned()
+      setSuccessMessage(`Tarjeta ${rfidUidInput.trim()} vinculada a empleado y autorizada para la puerta "${selectedDoorId.trim()}".`)
+      setRfidUidInput('')
+    } catch (cause) {
+      setErrorMessage(cause instanceof Error ? cause.message : 'No se pudo otorgar el permiso de puerta.')
+    } finally {
+      setSavingDoor(false)
+    }
+  }
+
+  const removeDoorPermission = async (permId: number) => {
+    setSavingDoor(true)
+    try {
+      await api.deleteDoorPermission(permId)
+      await mutateDoorPerms()
+      setSuccessMessage('Permiso de puerta física revocado exitosamente.')
+    } catch (cause) {
+      setErrorMessage(cause instanceof Error ? cause.message : 'No se pudo eliminar el permiso.')
+    } finally {
+      setSavingDoor(false)
+    }
+  }
+
   const personName = (id: number) => {
     const person = people.find((item) => item.id === id)
     return person?.full_name || person?.name || person?.email || `Persona #${id}`
@@ -165,6 +228,161 @@ export function AccessPermissionManagement({ personId }: { personId?: number }) 
 
     {errorMessage && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-200">{errorMessage}</div>}
     {successMessage && <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200">{successMessage}</div>}
+
+    {/* Asistente de lectura de tarjetas */}
+    <section className="rounded-2xl border-2 border-[#087f7b]/30 bg-[#eff8f7]/70 p-5 shadow-sm dark:border-[#2dd4bf]/30 dark:bg-[#13313b]/40">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-start sm:items-center gap-3">
+          <div className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-[#087f7b] text-white shadow-md">
+            <CreditCard className="size-6" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <h2 className="text-base font-bold text-[#102d3b] dark:text-[#e6f0f2]">
+                Lectura de tarjeta reciente
+              </h2>
+              <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300">
+                Lector conectado
+              </span>
+            </div>
+            <p className="mt-0.5 text-xs text-[#58727c] dark:text-[#94adb8]">
+              {lastScannedCard?.uid ? (
+                <span>
+                  Tarjeta detectada en <strong>{lastScannedCard.door_id || 'entrada-principal'}</strong>: <code className="rounded bg-black/10 px-1.5 py-0.5 font-mono font-bold dark:bg-white/10">{lastScannedCard.uid}</code> ({lastScannedCard.authorized ? 'Acceso concedido' : 'Tarjeta no registrada'})
+                </span>
+              ) : (
+                'Pasa una tarjeta por el lector para detectarla automáticamente y autorizar su acceso.'
+              )}
+            </p>
+          </div>
+        </div>
+
+        {lastScannedCard?.uid && (
+          <button
+            type="button"
+            onClick={() => setRfidUidInput(lastScannedCard.uid ?? '')}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#087f7b] px-4 py-2.5 text-xs font-bold text-white shadow transition hover:bg-[#066c69]"
+          >
+            <CreditCard className="size-4" />
+            Asignar tarjeta: {lastScannedCard.uid}
+          </button>
+        )}
+      </div>
+
+      {/* Formulario para autorizar acceso */}
+      <form onSubmit={assignDoorPermission} className="mt-5 grid gap-3 border-t border-[#087f7b]/15 pt-4 sm:grid-cols-4 dark:border-[#2dd4bf]/20">
+        <label className="flex flex-col gap-1.5 text-xs font-semibold text-[#29434e] dark:text-[#e6f0f2]">
+          Empleado
+          <select
+            value={selectedEmployeeId}
+            onChange={(e) => setSelectedEmployeeId(e.target.value)}
+            required
+            className={fieldClass}
+          >
+            <option value="">Selecciona un empleado…</option>
+            {employees.map((emp) => (
+              <option key={emp.id} value={emp.id}>
+                {emp.firstName} {emp.lastName} ({emp.department})
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className="flex flex-col gap-1.5 text-xs font-semibold text-[#29434e] dark:text-[#e6f0f2]">
+          Código UID de tarjeta
+          <input
+            value={rfidUidInput}
+            onChange={(e) => setRfidUidInput(e.target.value)}
+            placeholder="Ej: A1B2C3D4 o CARD-01"
+            required
+            className={fieldClass}
+          />
+        </label>
+
+        <label className="flex flex-col gap-1.5 text-xs font-semibold text-[#29434e] dark:text-[#e6f0f2]">
+          Puerta
+          <input
+            value={selectedDoorId}
+            onChange={(e) => setSelectedDoorId(e.target.value)}
+            required
+            className={fieldClass}
+          />
+        </label>
+
+        <div className="flex items-end">
+          <button
+            type="submit"
+            disabled={savingDoor}
+            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#087f7b] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#066c69] disabled:opacity-60 shadow"
+          >
+            {savingDoor && <LoaderCircle className="size-3.5 animate-spin" />}
+            Autorizar acceso
+          </button>
+        </div>
+      </form>
+
+      {/* Lista de personal con acceso autorizado */}
+      <div className="mt-4 overflow-hidden rounded-xl border border-[#dce8eb] bg-white text-xs dark:border-[#1e3340] dark:bg-[#101e26]">
+        <div className="flex items-center justify-between border-b border-[#edf2f3] px-3.5 py-2.5 font-semibold text-[#163542] dark:border-[#1e3340] dark:text-[#e6f0f2]">
+          <span>Personal con acceso autorizado ({doorPermissions.length})</span>
+          <button
+            type="button"
+            onClick={() => void mutateDoorPerms()}
+            className="text-[11px] text-[#087f7b] hover:underline dark:text-[#2dd4bf]"
+          >
+            Recargar
+          </button>
+        </div>
+        {doorPermissions.length === 0 ? (
+          <p className="p-4 text-center text-xs text-[#82969d]">No hay permisos asignados para esta puerta.</p>
+        ) : (
+          <ul className="divide-y divide-[#edf2f3] dark:divide-[#1e3340] max-h-56 overflow-y-auto">
+            {doorPermissions.map((dp) => (
+              <li key={dp.id} className="flex items-center justify-between px-3.5 py-2.5">
+                <div className="flex items-center gap-3">
+                  <div className="flex size-7 items-center justify-center rounded-lg bg-[#eff8f7] text-[#087f7b] dark:bg-[#13313b] dark:text-[#2dd4bf]">
+                    <UserRound className="size-4" />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-semibold text-[#163542] dark:text-[#e6f0f2]">
+                        {dp.employee_name || 'Tarjeta registrada'}
+                      </span>
+                      {dp.department && (
+                        <span className="text-[11px] text-[#82969d] dark:text-[#94adb8]">
+                          ({dp.department})
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2 text-[11px] text-[#718995] dark:text-[#94adb8]">
+                      <span>Tarjeta: <code className="font-mono font-bold text-[#163542] dark:text-[#e6f0f2]">{dp.rfid_uid}</code></span>
+                      <span>•</span>
+                      <span>Puerta: {dp.door_id}</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${dp.is_active ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300' : 'bg-slate-100 text-slate-600'}`}>
+                    {dp.is_active ? 'Activa' : 'Inactiva'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void removeDoorPermission(dp.id)}
+                    className="p-1.5 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 rounded"
+                    title="Revocar permiso"
+                  >
+                    <Trash2 className="size-3.5" />
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </section>
+
+    {!personId && <FacialEnrollment />}
 
     <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-[var(--admin-panel-shadow)]">
       <div className="flex items-start gap-3 border-b border-border bg-muted/40 px-5 py-4 sm:px-6"><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent text-accent-foreground"><ShieldCheck className="size-5" /></span><div><p className="text-xs font-bold uppercase tracking-[0.13em] text-primary">Nueva asignación</p><h2 className="mt-0.5 text-lg font-semibold tracking-tight text-card-foreground">Conceder acceso a un cuarto</h2><p className="mt-1 text-sm text-muted-foreground">Las fechas son opcionales. Si las dejas vacías, el permiso no tendrá límite de vigencia.</p></div></div>
