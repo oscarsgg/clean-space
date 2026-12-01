@@ -41,15 +41,15 @@ unsigned long ultimoBotonMs = 0;
 unsigned long pirInicioMs = 0;
 bool pirActivo = false;
 bool pirAlertaEnviada = false;
+bool puertaAbierta = false;
+unsigned long puertaAbiertaDesdeMs = 0;
 
 void abrirPuerta() {
   digitalWrite(PIN_LED_VERDE, HIGH);
   tone(PIN_BUZZER, 2200, 150);
   puertaServo.write(90);
-  delay(2500);
-  puertaServo.write(0);
-  digitalWrite(PIN_LED_VERDE, LOW);
-  noTone(PIN_BUZZER);
+  puertaAbierta = true;
+  puertaAbiertaDesdeMs = millis();
 }
 
 void denegarAcceso() {
@@ -71,6 +71,9 @@ void alertaAmbar() {
     delay(150);
   }
   noTone(PIN_BUZZER);
+  if (pirAlertaEnviada) {
+    digitalWrite(PIN_LED_AMBAR, HIGH);
+  }
 }
 
 void probarSalidas() {
@@ -143,6 +146,7 @@ void setup() {
   }
 
   SerialBT.begin(BT_DEVICE_NAME);
+  SerialBT.setTimeout(100);
   Serial.print("[BLUETOOTH] Iniciado como: ");
   Serial.println(BT_DEVICE_NAME);
 
@@ -153,6 +157,14 @@ void setup() {
 }
 
 void loop() {
+  // Cierre automatico no bloqueante de puerta tras 2.5 segundos
+  if (puertaAbierta && (millis() - puertaAbiertaDesdeMs >= 2500)) {
+    puertaServo.write(0);
+    digitalWrite(PIN_LED_VERDE, LOW);
+    noTone(PIN_BUZZER);
+    puertaAbierta = false;
+  }
+
   // Comandos desde Monitor Serial (debug local)
   if (Serial.available()) {
     char c = Serial.read();

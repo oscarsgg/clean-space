@@ -116,7 +116,7 @@ export function SupervisorDashboard() {
     isLoading: decisionsLoading,
     mutate: mutateDecisions,
   } = useSWR(['agent-decisions', decisionFilter], () => {
-    const query = decisionFilter !== 'ALL' ? `?decision_type=${decisionFilter}&limit=25` : '?limit=25'
+    const query = decisionFilter !== 'ALL' ? `?decision_type=${decisionFilter}&size=25` : '?size=25'
     return api.agent.decisions(query)
   })
 

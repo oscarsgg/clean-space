@@ -5,11 +5,12 @@ import useSWR from 'swr'
 import { Activity, AlertTriangle, ArrowUpRight, Building2, Droplets, Radio, Users } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { AdminEmpty, AdminError, AdminField, AdminKpi, AdminLoading, AdminPanel, AdminStatusBadge, adminInputClass } from '@/components/admin-ui'
+import { useRealtimeEvents } from '@/hooks/use-realtime-events'
 import { api, type AdminSummary } from '@/lib/api'
 import { aggregateEnvironment, summarizeAccess, summarizeAlerts, summarizeCompliance } from '@/lib/admin-dashboard-metrics.mjs'
 
-const SEVERITIES = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] as const
-const SEVERITY_COLORS: Record<string, string> = { LOW: '#a030a6', MEDIUM: '#ca8a04', HIGH: '#e11d48', CRITICAL: '#7f1d1d' }
+const SEVERITIES = ['LOW', 'WARNING', 'MEDIUM', 'HIGH', 'CRITICAL'] as const
+const SEVERITY_COLORS: Record<string, string> = { LOW: '#a030a6', WARNING: '#d97706', MEDIUM: '#ca8a04', HIGH: '#e11d48', CRITICAL: '#7f1d1d' }
 const dateLabel = (date: string) => new Intl.DateTimeFormat('es-MX', { day: '2-digit', month: 'short' }).format(new Date(`${date}T12:00:00`))
 
 function periodQuery(days: number, room: string) {
@@ -26,6 +27,7 @@ export function AdminDashboard() {
   const [metric, setMetric] = useState('')
   const query = useMemo(() => periodQuery(days, room), [days, room])
   const { data, error, isLoading } = useSWR<AdminSummary>(['admin-summary', query], ([, value]: [string, string]) => api.adminSummary(value))
+  useRealtimeEvents({ mutateKeys: ['admin-summary'] })
   const environment = data?.environment_series ?? []
   const metrics = [...new Set(environment.map((point) => point.metric))].sort()
   const selectedMetric = metrics.includes(metric) ? metric : metrics[0] ?? ''
@@ -75,7 +77,7 @@ export function AdminDashboard() {
         </AdminPanel>
 
         <AdminPanel title="Actividad de alertas" description={`Alertas generadas por severidad · ${periodLabel}`}>
-          {alertData.length ? <div className="p-4 sm:p-5"><div className="h-64 w-full" role="img" aria-label="Gráfica de alertas por nivel de severidad y día"><ResponsiveContainer width="100%" height="100%"><BarChart data={alertData} margin={{ top: 8, right: 10, bottom: 0, left: -18 }} accessibilityLayer><CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e8eff0" /><XAxis dataKey="date" tickFormatter={dateLabel} tickLine={false} axisLine={false} minTickGap={24} fontSize={11} /><YAxis allowDecimals={false} tickLine={false} axisLine={false} fontSize={11} /><Tooltip labelFormatter={(label) => dateLabel(String(label))} /><Legend />{SEVERITIES.map((severity) => <Bar key={severity} dataKey={severity} name={{ LOW: 'Baja', MEDIUM: 'Media', HIGH: 'Alta', CRITICAL: 'Crítica' }[severity]} stackId="alerts" fill={SEVERITY_COLORS[severity]} radius={severity === 'CRITICAL' ? [4, 4, 0, 0] : undefined} />)}</BarChart></ResponsiveContainer></div><p className="mt-3 text-xs leading-5 text-muted-foreground">Resumen textual: {alertCounts.map((item) => `${item.count} ${{ LOW: 'bajas', MEDIUM: 'medias', HIGH: 'altas', CRITICAL: 'críticas' }[item.severity]}`).join(', ')}. Agrupadas por fecha de creación; una alerta activa puede haberse generado antes del periodo.</p></div> : <AdminEmpty title="Sin alertas generadas" description="No hay alertas registradas dentro del periodo y cuarto seleccionados." />}
+          {alertData.length ? <div className="p-4 sm:p-5"><div className="h-64 w-full" role="img" aria-label="Gráfica de alertas por nivel de severidad y día"><ResponsiveContainer width="100%" height="100%"><BarChart data={alertData} margin={{ top: 8, right: 10, bottom: 0, left: -18 }} accessibilityLayer><CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e8eff0" /><XAxis dataKey="date" tickFormatter={dateLabel} tickLine={false} axisLine={false} minTickGap={24} fontSize={11} /><YAxis allowDecimals={false} tickLine={false} axisLine={false} fontSize={11} /><Tooltip labelFormatter={(label) => dateLabel(String(label))} /><Legend />{SEVERITIES.map((severity) => <Bar key={severity} dataKey={severity} name={{ LOW: 'Baja', WARNING: 'Advertencia', MEDIUM: 'Media', HIGH: 'Alta', CRITICAL: 'Crítica' }[severity]} stackId="alerts" fill={SEVERITY_COLORS[severity]} radius={severity === 'CRITICAL' ? [4, 4, 0, 0] : undefined} />)}</BarChart></ResponsiveContainer></div><p className="mt-3 text-xs leading-5 text-muted-foreground">Resumen textual: {alertCounts.map((item) => `${item.count} ${{ LOW: 'bajas', WARNING: 'advertencias', MEDIUM: 'medias', HIGH: 'altas', CRITICAL: 'críticas' }[item.severity]}`).join(', ')}. Agrupadas por fecha de creación; una alerta activa puede haberse generado antes del periodo.</p></div> : <AdminEmpty title="Sin alertas generadas" description="No hay alertas registradas dentro del periodo y cuarto seleccionados." />}
         </AdminPanel>
       </section>
 

@@ -42,6 +42,9 @@ def utcnow():
     return datetime.now(timezone.utc)
 
 
+SENSITIVE_COLUMNS = {"password_hash", "api_key_hash"}
+
+
 def output(obj):
     if isinstance(obj, list):
         return [output(item) for item in obj]
@@ -68,7 +71,11 @@ def output(obj):
             AgentReport,
         ),
     ):
-        return {column.name: getattr(obj, column.name) for column in obj.__table__.columns}
+        return {
+            column.name: getattr(obj, column.name)
+            for column in obj.__table__.columns
+            if column.name not in SENSITIVE_COLUMNS
+        }
     return obj
 
 
@@ -166,7 +173,6 @@ def accessible_room_ids(user: User):
 
 def require_admin_or_jwt(
     x_admin_key: str = Header(default=""),
-    x_device_key: str = Header(default=""),
     authorization: str = Header(default=""),
     db: Session = Depends(get_db),
 ):
@@ -179,15 +185,6 @@ def require_admin_or_jwt(
                 return user
     expected_key = os.getenv("CLEANSPACE_ADMIN_KEY") or settings.cleanspace_admin_key or "change_this_admin_api_key_123456"
     if x_admin_key and hmac.compare_digest(x_admin_key, expected_key):
-        return True
-    known_device_keys = [
-        "e305355e4f3eb424f5919592acbfbc94996010ab22ff8e16ef8e965f413439dd",
-    ]
-    if os.getenv("CLEANSPACE_DEVICE_KEY"):
-        known_device_keys.append(os.getenv("CLEANSPACE_DEVICE_KEY"))
-    if settings.cleanspace_device_key:
-        known_device_keys.append(settings.cleanspace_device_key)
-    if x_device_key and any(hmac.compare_digest(x_device_key, k) for k in known_device_keys):
         return True
     raise HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,

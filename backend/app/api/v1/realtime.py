@@ -12,11 +12,17 @@ from app.services.realtime import realtime_broker
 router = APIRouter(tags=["Realtime"])
 
 
-def _extract_token(authorization: str | None, token: str | None) -> str | None:
+def _extract_token(
+    authorization: str | None,
+    token: str | None,
+    cookie_token: str | None = None,
+) -> str | None:
     if authorization and authorization.lower().startswith("bearer "):
         return authorization.split(" ", 1)[1].strip()
     if token:
         return token.strip()
+    if cookie_token:
+        return cookie_token.strip()
     return None
 
 
@@ -26,7 +32,11 @@ async def stream_events(
     token: str | None = Query(default=None),
     authorization: str | None = Header(default=None),
 ):
-    raw_token = _extract_token(authorization, token)
+    raw_token = _extract_token(
+        authorization,
+        token,
+        request.cookies.get("cleanspace_route_session"),
+    )
     if not raw_token:
         raise HTTPException(401, "Token de acceso requerido")
     payload = decode_token(raw_token, "access")

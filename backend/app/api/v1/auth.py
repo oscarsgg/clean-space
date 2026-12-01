@@ -7,6 +7,7 @@ from app.core.security import hash_refresh, verify_password
 from app.db.database import get_db
 from app.models import RefreshSession, User
 from app.schemas.auth import LoginIn, RefreshIn
+from app.services.ecbd import as_utc
 
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
@@ -65,10 +66,12 @@ def refresh(
 ):
     token = (data.refresh_token if data else None) or request.cookies.get("refresh_token")
     session = db.scalar(select(RefreshSession).where(RefreshSession.token_hash == hash_refresh(token or "")))
-    if not session or session.revoked_at or session.expires_at < utcnow():
+    if not session or session.revoked_at or as_utc(session.expires_at) < utcnow():
         raise HTTPException(401, "Refresh token inválido")
-    session.revoked_at = utcnow()
     user = db.get(User, session.user_id)
+    if not user or user.status != "ACTIVE":
+        raise HTTPException(401, "Credenciales inválidas")
+    session.revoked_at = utcnow()
     db.commit()
     result = issue_tokens(db, user)
     set_session_cookies(response, result["access_token"], result["refresh_token"])

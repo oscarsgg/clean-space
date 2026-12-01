@@ -40,6 +40,11 @@ def create_device(
 ):
     if not db.get(Cleanroom, data.cleanroom_id):
         raise HTTPException(400, "Cuarto inválido")
+    duplicate = db.scalar(
+        select(Device).where((Device.code == data.code) | (Device.serial_number == data.serial_number))
+    )
+    if duplicate:
+        raise HTTPException(409, "El código o número de serie del dispositivo ya existe")
     item = Device(**data.model_dump())
     api_key = secrets.token_urlsafe(32)
     item.api_key_hash = hash_refresh(api_key)

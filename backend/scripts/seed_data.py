@@ -1,9 +1,10 @@
+import os
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import func, select
 
 from app.core.config import get_settings
-from app.core.security import hash_password, hash_rfid
+from app.core.security import hash_password, hash_refresh, hash_rfid
 from app.db.database import Base, SessionLocal, engine, ensure_schema_updates
 from app.models import (
     AccessEvent,
@@ -118,6 +119,8 @@ def run_seed():
                 )
                 db.add(dev)
                 db.flush()
+            if dev.code == "DEV-1" and not dev.api_key_hash:
+                dev.api_key_hash = hash_refresh(os.getenv("DEVICE_API_KEY", "cleanspace-esp32-key-2026"))
             devices_by_room[room.id] = dev
 
             for metric, min_v, max_v, unit in param_specs:

@@ -93,6 +93,8 @@ def set_room_parameters(
     if not db.get(Cleanroom, id):
         raise HTTPException(404, "Cuarto no encontrado")
     for param in data:
+        if param.min_value > param.max_value:
+            raise HTTPException(422, f"min_value no puede ser mayor que max_value en {param.metric}")
         item = db.scalar(
             select(MonitoringParameter).where(
                 MonitoringParameter.cleanroom_id == id,

@@ -83,6 +83,8 @@ def readings(
         room_ids = accessible_room_ids(user)
         if room_ids is not None:
             query = query.where(SensorReading.cleanroom_id.in_(room_ids)) if room_ids else query.where(False)
+    if metric:
+        query = query.where(SensorReading.metric == metric)
     return output(db.scalars(query).all())
 
 
@@ -107,21 +109,36 @@ def access_events(
         ensure_room_access(user, cleanroom_id)
         query = query.where(AccessEvent.cleanroom_id == cleanroom_id)
     events = db.scalars(query).all()
+    missing_user_ids = {ev.user_id for ev in events if not ev.person_name and ev.user_id}
+    missing_emp_ids = {
+        ev.employee_id
+        for ev in events
+        if not ev.person_name and not ev.user_id and getattr(ev, "employee_id", None)
+    }
+    users_by_id = (
+        {u.id: u for u in db.scalars(select(User).where(User.id.in_(missing_user_ids))).all()}
+        if missing_user_ids
+        else {}
+    )
+    employees_by_id: dict = {}
+    if missing_emp_ids:
+        from app.models.employee import Employee
+
+        employees_by_id = {
+            e.id: e for e in db.scalars(select(Employee).where(Employee.id.in_(missing_emp_ids))).all()
+        }
+
     results = []
     for ev in events:
         out = output(ev)
         if not out.get("door_id"):
             out["door_id"] = "entrada-principal"
         if not out.get("person_name"):
-            if ev.user_id:
-                u = db.get(User, ev.user_id)
-                if u:
-                    out["person_name"] = u.full_name
-            elif getattr(ev, "employee_id", None):
-                from app.models.employee import Employee
-                emp = db.get(Employee, ev.employee_id)
-                if emp:
-                    out["person_name"] = f"{emp.firstName} {emp.lastName}"
+            if ev.user_id and ev.user_id in users_by_id:
+                out["person_name"] = users_by_id[ev.user_id].full_name
+            elif getattr(ev, "employee_id", None) and ev.employee_id in employees_by_id:
+                emp = employees_by_id[ev.employee_id]
+                out["person_name"] = f"{emp.firstName} {emp.lastName}"
             elif getattr(ev, "rfid_uid", None):
                 out["person_name"] = f"Tarjeta {ev.rfid_uid}"
         results.append(out)
@@ -158,7 +175,10 @@ def acknowledge(
         cmd = Command(device_id=item.device_id, command="normal", payload_json="{}")
         db.add(cmd)
     db.commit()
+    db.refresh(item)
+    payload = output(item)
+    publish_event("alert_updated", payload)
     if cmd:
         db.refresh(cmd)
         publish_event("command_created", output(cmd))
-    return output(item)
+    return payload

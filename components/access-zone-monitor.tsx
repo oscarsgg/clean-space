@@ -141,13 +141,13 @@ export function AccessZoneMonitor() {
     error: summaryError,
     isLoading: summaryLoading,
     mutate: mutateSummary,
-  } = useSWR<SupervisorSummary>('supervisor-summary', () => api.supervisorSummary(), { refreshInterval: 3000 })
+  } = useSWR<SupervisorSummary>('supervisor-summary', () => api.supervisorSummary(), { refreshInterval: 15000 })
 
   const {
     data: accessesRaw,
     isLoading: accessesLoading,
     mutate: mutateAccesses,
-  } = useSWR<ApiAccessEvent[]>('access-events', () => api.accesses('?page=1&size=500'), { refreshInterval: 2500 })
+  } = useSWR<ApiAccessEvent[]>('access-events', () => api.accesses('?page=1&size=500'), { refreshInterval: 15000 })
 
   const { data: peopleRaw } = useSWR('people-lookup', () => api.people())
   const { data: employeesRaw } = useSWR('employees-lookup', api.employees)

@@ -3,6 +3,7 @@
 import useSWR from 'swr'
 import { AlertTriangle, Bell, Check, LoaderCircle, RefreshCw } from 'lucide-react'
 import { useState } from 'react'
+import { useRealtimeEvents } from '@/hooks/use-realtime-events'
 import { api } from '@/lib/api'
 import { userFacingClientError } from '@/lib/user-facing-errors.mjs'
 
@@ -34,6 +35,7 @@ function formatDate(value: string) {
 
 export function AlertsManagement() {
   const { data, error, isLoading, mutate } = useSWR('operational-alerts', () => api.notices())
+  useRealtimeEvents({ mutateKeys: ['operational-alerts'] })
   const [acknowledgingId, setAcknowledgingId] = useState<number | null>(null)
   const [actionError, setActionError] = useState('')
   const [success, setSuccess] = useState('')

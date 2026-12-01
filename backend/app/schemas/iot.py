@@ -17,3 +17,12 @@ class HeartbeatIn(BaseModel):
     firmware_version: str | None = None
     rssi: int | None = None
     free_memory: int | None = None
+
+
+class PirAlertIn(BaseModel):
+    device_id: int | None = None
+    duration_s: int = Field(default=15, ge=1)
+
+
+class ManualExitIn(BaseModel):
+    device_id: int | None = None

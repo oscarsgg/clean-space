@@ -319,12 +319,6 @@ function getCookie(name: string) {
   return cookie ? decodeURIComponent(cookie.slice(name.length + 1)) : null
 }
 
-function setCookie(name: string, value: string, maxAge = 60 * 60 * 24 * 7) {
-  if (typeof document === 'undefined') return
-  const secure = window.location.protocol === 'https:' ? '; Secure' : ''
-  document.cookie = `${name}=${encodeURIComponent(value)}; path=/; max-age=${maxAge}; SameSite=Lax${secure}`
-}
-
 function deleteCookie(name: string) {
   if (typeof document === 'undefined') return
   document.cookie = `${name}=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; max-age=0`
@@ -399,9 +393,6 @@ export function getCurrentUserFromToken() {
 
 export function saveSession(session: AuthSession) {
   const accessToken = session.access_token
-  const expiresIn = Math.max(60, session.expires_in ?? 60 * 60 * 24 * 7)
-  setCookie(ACCESS_TOKEN_COOKIE, accessToken, expiresIn)
-  if (session.refresh_token) setCookie(REFRESH_TOKEN_COOKIE, session.refresh_token, 60 * 60 * 24 * 30)
   if (typeof window !== 'undefined') {
     window.localStorage.setItem(ACCESS_TOKEN_COOKIE, accessToken)
     if (session.refresh_token) window.localStorage.setItem(REFRESH_TOKEN_COOKIE, session.refresh_token)
@@ -418,28 +409,43 @@ export function clearSession() {
   }
 }
 
+let inflightRefresh: Promise<string | null> | null = null
+
 async function refreshAccessToken(): Promise<string | null> {
+  if (inflightRefresh) return inflightRefresh
   const refreshToken = getRefreshToken()
   if (!refreshToken) return null
 
-  try {
-    const refreshed = await fetch(`${API_BASE_URL}/auth/refresh`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ refresh_token: refreshToken }),
-      credentials: 'include',
-    })
+  inflightRefresh = (async () => {
+    try {
+      const refreshed = await fetch(`${API_BASE_URL}/auth/refresh`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refresh_token: refreshToken }),
+        credentials: 'include',
+      })
 
-    if (!refreshed.ok) return null
+      if (!refreshed.ok) return null
 
-    const payload = (await refreshed.json()) as AuthSession
-    if (!payload.access_token) return null
+      const payload = (await refreshed.json()) as AuthSession
+      if (!payload.access_token) return null
 
-    saveSession(payload)
-    return payload.access_token
-  } catch {
-    return null
-  }
+      saveSession(payload)
+      return payload.access_token
+    } catch {
+      return null
+    } finally {
+      inflightRefresh = null
+    }
+  })()
+
+  return inflightRefresh
+}
+
+export async function ensureFreshAccessToken(): Promise<string | null> {
+  const token = getAccessToken()
+  if (token && hasValidAccessToken(token)) return token
+  return refreshAccessToken()
 }
 
 async function requestRaw(path: string, init: RequestInit = {}, retry = true): Promise<Response> {

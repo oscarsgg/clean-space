@@ -21,6 +21,7 @@ from app.models import (
     AccessEvent,
     AccessPermission,
     AgentDecisionLog,
+    Alert,
     Cleanroom,
     Command,
     Device,
@@ -30,7 +31,7 @@ from app.models import (
     User,
 )
 from app.schemas.access import AccessSimulationIn, AccessValidationIn
-from app.schemas.iot import DeviceAuthIn, HeartbeatIn, TelemetryBatch
+from app.schemas.iot import DeviceAuthIn, HeartbeatIn, ManualExitIn, PirAlertIn, TelemetryBatch
 from app.schemas.monitoring import CommandAckIn
 from app.services.ecbd import as_utc, compute_room_occupancy
 from app.services.realtime import publish_event
@@ -101,44 +102,56 @@ def telemetry(data: TelemetryBatch, token: str = Depends(oauth2), db: Session = 
             )
         )
         if parameter and not parameter.min_value <= reading.value <= parameter.max_value:
-            alert = record_alert(
-                db,
-                device.cleanroom_id,
-                device.id,
-                reading.id,
-                "OUT_OF_RANGE",
-                "CRITICAL",
-                f"{reading.metric} fuera de rango en {room_code} ({reading.value} {reading.unit})",
+            cooldown_since = utcnow() - timedelta(minutes=5)
+            recent_alert = db.scalar(
+                select(Alert).where(
+                    Alert.cleanroom_id == device.cleanroom_id,
+                    Alert.device_id == device.id,
+                    Alert.type == "OUT_OF_RANGE",
+                    Alert.status == "ACTIVE",
+                    Alert.created_at >= cooldown_since,
+                    Alert.message.like(f"{reading.metric} %"),
+                )
             )
-            cmd = Command(
-                device_id=device.id,
-                command="alarma",
-                payload_json=json.dumps({"metric": reading.metric, "value": reading.value}),
-            )
-            decision = AgentDecisionLog(
-                cleanroom_id=device.cleanroom_id,
-                device_id=device.id,
-                rule_code="RN-11",
-                decision_type="ALERT",
-                severity="CRITICAL",
-                summary=f"Anomalía en {room_code}: {reading.metric}={reading.value}{reading.unit} fuera de [{parameter.min_value}, {parameter.max_value}]",
-                details_json=json.dumps(
-                    {
-                        "reading_id": reading.id,
-                        "metric": reading.metric,
-                        "value": reading.value,
-                        "unit": reading.unit,
-                        "min_value": parameter.min_value,
-                        "max_value": parameter.max_value,
-                    }
-                ),
-            )
-            db.add(cmd)
-            db.add(decision)
-            db.flush()
-            created_alerts.append(alert)
-            created_commands.append(cmd)
-            created_decisions.append(decision)
+            if not recent_alert:
+                alert = record_alert(
+                    db,
+                    device.cleanroom_id,
+                    device.id,
+                    reading.id,
+                    "OUT_OF_RANGE",
+                    "CRITICAL",
+                    f"{reading.metric} fuera de rango en {room_code} ({reading.value} {reading.unit})",
+                )
+                cmd = Command(
+                    device_id=device.id,
+                    command="alarma",
+                    payload_json=json.dumps({"metric": reading.metric, "value": reading.value}),
+                )
+                decision = AgentDecisionLog(
+                    cleanroom_id=device.cleanroom_id,
+                    device_id=device.id,
+                    rule_code="RN-11",
+                    decision_type="ALERT",
+                    severity="CRITICAL",
+                    summary=f"Anomalía en {room_code}: {reading.metric}={reading.value}{reading.unit} fuera de [{parameter.min_value}, {parameter.max_value}]",
+                    details_json=json.dumps(
+                        {
+                            "reading_id": reading.id,
+                            "metric": reading.metric,
+                            "value": reading.value,
+                            "unit": reading.unit,
+                            "min_value": parameter.min_value,
+                            "max_value": parameter.max_value,
+                        }
+                    ),
+                )
+                db.add(cmd)
+                db.add(decision)
+                db.flush()
+                created_alerts.append(alert)
+                created_commands.append(cmd)
+                created_decisions.append(decision)
 
     device.last_seen_at = utcnow()
     db.commit()
@@ -168,12 +181,27 @@ def process_access_validation(
     room_code = cleanroom.code if cleanroom else f"SALA-{device.cleanroom_id}"
     room_capacity = cleanroom.capacity if cleanroom else 8
 
-    card = db.scalar(select(RfidCard).where(RfidCard.uid_hash == hash_rfid(uid)))
+    now_dt = utcnow()
+    lock_since = now_dt - timedelta(seconds=300)
+    latest_lock_cmd = db.scalar(
+        select(Command)
+        .where(
+            Command.device_id == device.id,
+            Command.command.in_(("bloquear", "normal")),
+            Command.created_at >= lock_since,
+        )
+        .order_by(desc(Command.created_at), desc(Command.id))
+        .limit(1)
+    )
+    is_locked = bool(latest_lock_cmd and latest_lock_cmd.command == "bloquear")
+
+    card = None if is_locked else db.scalar(select(RfidCard).where(RfidCard.uid_hash == hash_rfid(uid)))
     reason, result, user_id, card_id = None, "DENIED", None, card.id if card else None
     person = None
-    now_dt = utcnow()
 
-    if not card:
+    if is_locked:
+        reason = "LOCKED"
+    elif not card:
         reason = "CARD_NOT_FOUND"
     elif card.status != "ACTIVE" or (card.expires_at and as_utc(card.expires_at) < now_dt):
         reason = "CARD_INACTIVE"
@@ -294,7 +322,7 @@ def process_access_validation(
     lock_decision = None
     auto_locked = False
 
-    if result == "DENIED":
+    if result == "DENIED" and not is_locked:
         recent_events = db.scalars(
             select(AccessEvent)
             .where(AccessEvent.source_device_id == device.id)
@@ -421,16 +449,23 @@ def simulate_access(
 @router.get("/comandos/pendientes")
 def pending_commands(token: str = Depends(oauth2), db: Session = Depends(get_db)):
     device = device_from_token(token, db)
+    now_dt = utcnow()
+    cutoff = now_dt - timedelta(minutes=2)
     commands = db.scalars(
         select(Command)
         .where(Command.device_id == device.id, Command.status == "PENDING")
         .order_by(Command.created_at)
     ).all()
+    fresh_commands = []
     for command in commands:
-        command.status = "SENT"
-        command.sent_at = utcnow()
+        if as_utc(command.created_at) < cutoff:
+            command.status = "EXPIRED"
+        else:
+            command.status = "SENT"
+            command.sent_at = now_dt
+            fresh_commands.append(command)
     db.commit()
-    return output(commands)
+    return output(fresh_commands)
 
 
 @router.post("/comandos/{id}/ack")
@@ -448,3 +483,83 @@ def acknowledge_command(
     command.acknowledged_at = utcnow()
     db.commit()
     return output(command)
+
+
+@router.post("/eventos/pir", status_code=201)
+def pir_loiter_alert(
+    data: PirAlertIn,
+    token: str = Depends(oauth2),
+    db: Session = Depends(get_db),
+):
+    device = device_from_token(token, db)
+    if data.device_id is not None and data.device_id != device.id:
+        raise HTTPException(403, "El dispositivo no coincide")
+    cleanroom = db.get(Cleanroom, device.cleanroom_id)
+    room_code = cleanroom.code if cleanroom else f"SALA-{device.cleanroom_id}"
+    now_dt = utcnow()
+    cooldown_since = now_dt - timedelta(minutes=5)
+    recent_alert = db.scalar(
+        select(Alert).where(
+            Alert.cleanroom_id == device.cleanroom_id,
+            Alert.device_id == device.id,
+            Alert.type == "PIR_LOITER",
+            Alert.status == "ACTIVE",
+            Alert.created_at >= cooldown_since,
+        )
+    )
+    device.last_seen_at = now_dt
+    if recent_alert:
+        db.commit()
+        return {"status": "deduplicated", "alert_id": recent_alert.id}
+    alert = record_alert(
+        db,
+        device.cleanroom_id,
+        device.id,
+        None,
+        "PIR_LOITER",
+        "WARNING",
+        f"Permanencia prolongada detectada en pasillo de {room_code} (>{data.duration_s}s)",
+    )
+    db.commit()
+    db.refresh(alert)
+    payload = output(alert)
+    publish_event("alert_created", payload)
+    return {"status": "created", "alert": payload}
+
+
+@router.post("/eventos/salida-manual", status_code=201)
+def manual_exit_event(
+    data: ManualExitIn,
+    token: str = Depends(oauth2),
+    db: Session = Depends(get_db),
+):
+    device = device_from_token(token, db)
+    if data.device_id is not None and data.device_id != device.id:
+        raise HTTPException(403, "El dispositivo no coincide")
+    cleanroom = db.get(Cleanroom, device.cleanroom_id)
+    room_code = cleanroom.code if cleanroom else f"SALA-{device.cleanroom_id}"
+    door_id = "entrada-principal" if device.cleanroom_id == 1 else f"puerta-{room_code.lower()}"
+    now_dt = utcnow()
+    inside_map = compute_room_occupancy(db, device.cleanroom_id)
+    oldest_event = next(iter(inside_map.values()), None)
+    event = AccessEvent(
+        user_id=oldest_event.user_id if oldest_event else None,
+        employee_id=getattr(oldest_event, "employee_id", None) if oldest_event else None,
+        cleanroom_id=device.cleanroom_id,
+        rfid_card_id=oldest_event.rfid_card_id if oldest_event else None,
+        source_device_id=device.id,
+        rfid_uid=getattr(oldest_event, "rfid_uid", None) if oldest_event else None,
+        door_id=(getattr(oldest_event, "door_id", None) if oldest_event else None) or door_id,
+        person_name=(getattr(oldest_event, "person_name", None) if oldest_event else None) or "Botón físico de salida",
+        event_type="EXIT_BUTTON",
+        direction="EXIT",
+        result="ALLOWED",
+        occurred_at=now_dt,
+    )
+    device.last_seen_at = now_dt
+    db.add(event)
+    db.commit()
+    db.refresh(event)
+    payload = output(event)
+    publish_event("access_event", payload)
+    return payload

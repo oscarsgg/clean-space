@@ -2,12 +2,13 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useSWRConfig } from 'swr'
-import { API_BASE_URL, getAccessToken, hasValidAccessToken } from '@/lib/api'
+import { API_BASE_URL, ensureFreshAccessToken, getAccessToken, hasValidAccessToken } from '@/lib/api'
 
 export type RealtimeEventType =
   | 'access_event'
   | 'telemetry_reading'
   | 'alert_created'
+  | 'alert_updated'
   | 'agent_decision'
   | 'command_created'
 
@@ -26,9 +27,10 @@ type UseRealtimeOptions = {
 }
 
 const DEFAULT_KEYS_BY_EVENT: Record<string, string[]> = {
-  access_event: ['supervisor-summary', 'access-events', 'agent-decisions', 'ecbd-patterns', 'ecbd-correlation', 'ecbd-indicators'],
-  telemetry_reading: ['supervisor-summary', 'ecbd-correlation', 'ecbd-anomalies', 'ecbd-indicators'],
-  alert_created: ['supervisor-summary', 'operational-alerts', 'ecbd-anomalies', 'agent-decisions'],
+  access_event: ['supervisor-summary', 'admin-summary', 'access-events', 'agent-decisions', 'ecbd-patterns', 'ecbd-correlation', 'ecbd-indicators'],
+  telemetry_reading: ['supervisor-summary', 'admin-summary', 'ecbd-correlation', 'ecbd-anomalies', 'ecbd-indicators'],
+  alert_created: ['supervisor-summary', 'admin-summary', 'operational-alerts', 'ecbd-anomalies', 'agent-decisions'],
+  alert_updated: ['supervisor-summary', 'admin-summary', 'operational-alerts', 'ecbd-anomalies'],
   agent_decision: ['agent-decisions', 'supervisor-summary'],
   command_created: ['supervisor-summary', 'agent-decisions'],
 }
@@ -37,6 +39,7 @@ const REALTIME_EVENTS: RealtimeEventType[] = [
   'access_event',
   'telemetry_reading',
   'alert_created',
+  'alert_updated',
   'agent_decision',
   'command_created',
 ]
@@ -106,12 +109,18 @@ export function useRealtimeEvents(options: UseRealtimeOptions = {}) {
       onEventRef.current?.(resolvedType, payload)
     }
 
-    const connect = () => {
+    const connect = async () => {
       if (disposed) return
-      const token = getAccessToken()
+      let token = getAccessToken()
+      if (!token || !hasValidAccessToken(token)) {
+        token = await ensureFreshAccessToken()
+      }
+      if (disposed) return
       if (!token || !hasValidAccessToken(token)) {
         setStatus('offline')
-        reconnectTimer = setTimeout(connect, 4000)
+        reconnectTimer = setTimeout(() => {
+          void connect()
+        }, 4000)
         return
       }
 
@@ -144,11 +153,13 @@ export function useRealtimeEvents(options: UseRealtimeOptions = {}) {
         attempt += 1
         setStatus('reconnecting')
         const delayMs = Math.min(15000, 1000 * Math.pow(2, Math.min(attempt - 1, 4)))
-        reconnectTimer = setTimeout(connect, delayMs)
+        reconnectTimer = setTimeout(() => {
+          void connect()
+        }, delayMs)
       }
     }
 
-    connect()
+    void connect()
 
     return () => {
       disposed = true

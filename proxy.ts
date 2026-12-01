@@ -4,6 +4,7 @@ import { requiredRoles } from '@/lib/route-access.mjs'
 const SESSION_COOKIE = 'cleanspace_route_session'
 const ADMIN = 'ADMINISTRADOR'
 const SUPERVISOR = 'SUPERVISOR'
+const OPERADOR = 'PERSONAL_AUTORIZADO'
 
 function loginRedirect(request: NextRequest) {
   const login = new URL('/login', request.url)
@@ -49,7 +50,7 @@ export async function proxy(request: NextRequest) {
       return errorPage(request, '/403', 403)
     }
     const requestHeaders = new Headers(request.headers)
-    requestHeaders.set('x-cleanspace-verified-role', roles.includes(ADMIN) ? ADMIN : SUPERVISOR)
+    requestHeaders.set('x-cleanspace-verified-role', roles.includes(ADMIN) ? ADMIN : roles.includes(SUPERVISOR) ? SUPERVISOR : OPERADOR)
     return NextResponse.next({ request: { headers: requestHeaders } })
   } catch {
     return serviceUnavailable(request, 'No pudimos comunicarnos con el servicio de autenticación. Comprueba que esté disponible e inténtalo de nuevo.')
@@ -57,5 +58,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/admin/:path*', '/supervisor/:path*', '/analisis', '/monitoreo/:path*', '/monitoreo', '/avisos', '/accesos', '/app/admin/:path*', '/app/operador/:path*'],
+  matcher: ['/admin/:path*', '/supervisor/:path*', '/analisis', '/monitoreo/:path*', '/monitoreo', '/avisos', '/accesos', '/app/admin/:path*', '/app/supervisor/:path*', '/app/operador/:path*'],
 }

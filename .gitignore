@@ -21,3 +21,7 @@ node_modules
 .next/
 .DS_Store
 openspec/
+
+# Maqueta
+docs/maqueta/plano-maqueta.html
+docs/maqueta/plano-maqueta.pdf
