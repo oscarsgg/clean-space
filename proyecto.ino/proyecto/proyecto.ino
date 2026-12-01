@@ -2,6 +2,7 @@
 #include <MFRC522.h>
 #include <DHT.h>
 #include <ESP32Servo.h>
+#include "BluetoothSerial.h"
 
 // ==================== PINES SEGUN DIAGRAMA 2D FINAL ====================
 // RFID MFRC522 (SPI - 3.3V)
@@ -15,7 +16,7 @@
 #define PIN_DHT        4
 #define PIN_PIR        34
 
-// Actuadores, LEDs, Zumbador pasivo y Botón de salida
+// Actuadores, LEDs, Zumbador pasivo y Boton de salida
 #define PIN_SERVO      13
 #define PIN_LED_VERDE  26
 #define PIN_LED_ROJO   27
@@ -23,14 +24,54 @@
 #define PIN_BUZZER     33
 #define PIN_BOTON      21
 
+// Configuracion Bluetooth y tiempos
+#define BT_DEVICE_NAME "CleanSpace-ESP32"
+#define TELEMETRY_INTERVAL_MS 2000
+#define PIR_LOITER_ALERT_MS   15000
+
 // Objetos
 MFRC522 rfid(PIN_RFID_SDA, PIN_RFID_RST);
 DHT dht(PIN_DHT, DHT11);
 Servo puertaServo;
+BluetoothSerial SerialBT;
 
 bool rfidConectado = false;
 unsigned long ultimaLecturaMs = 0;
 unsigned long ultimoBotonMs = 0;
+unsigned long pirInicioMs = 0;
+bool pirActivo = false;
+bool pirAlertaEnviada = false;
+
+void abrirPuerta() {
+  digitalWrite(PIN_LED_VERDE, HIGH);
+  tone(PIN_BUZZER, 2200, 150);
+  puertaServo.write(90);
+  delay(2500);
+  puertaServo.write(0);
+  digitalWrite(PIN_LED_VERDE, LOW);
+  noTone(PIN_BUZZER);
+}
+
+void denegarAcceso() {
+  digitalWrite(PIN_LED_ROJO, HIGH);
+  tone(PIN_BUZZER, 900, 180);
+  delay(250);
+  tone(PIN_BUZZER, 700, 220);
+  delay(400);
+  digitalWrite(PIN_LED_ROJO, LOW);
+  noTone(PIN_BUZZER);
+}
+
+void alertaAmbar() {
+  for (int i = 0; i < 2; i++) {
+    digitalWrite(PIN_LED_AMBAR, HIGH);
+    tone(PIN_BUZZER, 1600, 120);
+    delay(200);
+    digitalWrite(PIN_LED_AMBAR, LOW);
+    delay(150);
+  }
+  noTone(PIN_BUZZER);
+}
 
 void probarSalidas() {
   Serial.println("\n[PRUEBA SALIDAS] Probando LEDs (Verde -> Ambar -> Rojo), Buzzer y Servo...");
@@ -51,11 +92,27 @@ void probarSalidas() {
   Serial.println("[PRUEBA SALIDAS] Completada.\n");
 }
 
+void procesarComandoBT(String cmd) {
+  cmd.trim();
+  if (cmd.length() == 0) return;
+
+  Serial.print("[BT CMD] Recibido: ");
+  Serial.println(cmd);
+
+  if (cmd == "ALLOW") {
+    abrirPuerta();
+  } else if (cmd == "DENY") {
+    denegarAcceso();
+  } else if (cmd == "WARN") {
+    alertaAmbar();
+  }
+}
+
 void setup() {
   Serial.begin(115200);
   delay(1000);
   Serial.println("\n========================================");
-  Serial.println("  CLEANSPACE - DIAGNOSTICO DE SENSORES  ");
+  Serial.println("  CLEANSPACE - ESP32 BLUETOOTH BRIDGE   ");
   Serial.println("========================================");
 
   pinMode(PIN_PIR, INPUT);
@@ -85,13 +142,18 @@ void setup() {
     Serial.println(versionRfid, HEX);
   }
 
+  SerialBT.begin(BT_DEVICE_NAME);
+  Serial.print("[BLUETOOTH] Iniciado como: ");
+  Serial.println(BT_DEVICE_NAME);
+
   probarSalidas();
 
   Serial.println("Tip: Envia 't' en el Monitor Serial para repetir prueba de LEDs/Buzzer/Servo.");
-  Serial.println("Leyendo sensores cada 2 segundos...\n");
+  Serial.println("Enviando telemetria por Bluetooth cada 2 segundos...\n");
 }
 
 void loop() {
+  // Comandos desde Monitor Serial (debug local)
   if (Serial.available()) {
     char c = Serial.read();
     if (c == 't' || c == 'T') {
@@ -99,63 +161,76 @@ void loop() {
     }
   }
 
-  // Botón físico de salida (4 patas en diagonal -> D21 y GND)
-  if (digitalRead(PIN_BOTON) == LOW && (millis() - ultimoBotonMs > 500)) {
-    ultimoBotonMs = millis();
-    Serial.println(">>> [BOTON SALIDA] Presionado! Activando LED Verde, Buzzer y Servo...");
-    digitalWrite(PIN_LED_VERDE, HIGH);
-    tone(PIN_BUZZER, 2200, 120);
-    puertaServo.write(90);
-    delay(1200);
-    puertaServo.write(0);
-    digitalWrite(PIN_LED_VERDE, LOW);
-    noTone(PIN_BUZZER);
+  // Comandos desde el puente Python por Bluetooth (ALLOW, DENY, WARN)
+  if (SerialBT.available()) {
+    String cmd = SerialBT.readStringUntil('\n');
+    procesarComandoBT(cmd);
   }
 
-  // Lectura RFID automática en cuanto conectes el módulo
-  if (rfidConectado && rfid.PICC_IsNewCardPresent() && rfid.PICC_ReadCardSerial()) {
-    Serial.print(">>> [RFID] Tarjeta leida UID: ");
-    for (byte i = 0; i < rfid.uid.size; i++) {
-      if (rfid.uid.uidByte[i] < 0x10) Serial.print("0");
-      Serial.print(rfid.uid.uidByte[i], HEX);
-      if (i < rfid.uid.size - 1) Serial.print("-");
+  // Control de permanencia en pasillo con PIR (LED Ambar si > 15s)
+  int pirActual = digitalRead(PIN_PIR);
+  if (pirActual == HIGH) {
+    if (!pirActivo) {
+      pirActivo = true;
+      pirInicioMs = millis();
+      pirAlertaEnviada = false;
+    } else if (!pirAlertaEnviada && (millis() - pirInicioMs >= PIR_LOITER_ALERT_MS)) {
+      pirAlertaEnviada = true;
+      digitalWrite(PIN_LED_AMBAR, HIGH);
+      SerialBT.println("{\"type\":\"pir_alert\",\"duration_s\":15}");
+      Serial.println(">>> [PIR] Permanencia prolongada en pasillo (>15s)");
     }
-    Serial.println();
-    digitalWrite(PIN_LED_VERDE, HIGH);
-    tone(PIN_BUZZER, 2500, 120);
-    delay(300);
-    digitalWrite(PIN_LED_VERDE, LOW);
-    noTone(PIN_BUZZER);
+  } else {
+    if (pirActivo) {
+      pirActivo = false;
+      pirAlertaEnviada = false;
+      digitalWrite(PIN_LED_AMBAR, LOW);
+    }
+  }
+
+  // Boton fisico de salida (4 patas en diagonal -> D21 y GND)
+  if (digitalRead(PIN_BOTON) == LOW && (millis() - ultimoBotonMs > 500)) {
+    ultimoBotonMs = millis();
+    Serial.println(">>> [BOTON SALIDA] Presionado! Abriendo puerta...");
+    SerialBT.println("{\"type\":\"exit_button\"}");
+    abrirPuerta();
+  }
+
+  // Lectura RFID automatica
+  if (rfidConectado && rfid.PICC_IsNewCardPresent() && rfid.PICC_ReadCardSerial()) {
+    String uidStr = "";
+    for (byte i = 0; i < rfid.uid.size; i++) {
+      if (rfid.uid.uidByte[i] < 0x10) uidStr += "0";
+      uidStr += String(rfid.uid.uidByte[i], HEX);
+      if (i < rfid.uid.size - 1) uidStr += "-";
+    }
+    uidStr.toUpperCase();
+
+    Serial.print(">>> [RFID] Tarjeta leida UID: ");
+    Serial.println(uidStr);
+
+    String payload = "{\"type\":\"rfid\",\"uid\":\"" + uidStr + "\"}";
+    SerialBT.println(payload);
+
     rfid.PICC_HaltA();
     rfid.PCD_StopCrypto1();
   }
 
-  // Reporte cada 2 segundos de DHT11 y PIR
-  if (millis() - ultimaLecturaMs >= 2000) {
+  // Reporte cada 2 segundos de DHT11 y PIR por Bluetooth
+  if (millis() - ultimaLecturaMs >= TELEMETRY_INTERVAL_MS) {
     ultimaLecturaMs = millis();
 
     float temp = dht.readTemperature();
     float hum = dht.readHumidity();
-    int pir = digitalRead(PIN_PIR);
-
-    Serial.println("----- LECTURA ACTUAL -----");
 
     if (isnan(temp) || isnan(hum)) {
-      Serial.println("DHT11     : NO detectado (revisar pin D4, 3.3V o resistencia 10k)");
+      Serial.println("DHT11: NO detectado (revisar pin D4, 3.3V o resistencia 10k)");
+      String payload = "{\"type\":\"telemetry\",\"temp\":null,\"hum\":null,\"pir\":" + String(pirActual) + "}";
+      SerialBT.println(payload);
     } else {
-      Serial.print("DHT11     : Temp = ");
-      Serial.print(temp, 1);
-      Serial.print(" C | Humedad = ");
-      Serial.print(hum, 1);
-      Serial.println(" %");
+      String payload = "{\"type\":\"telemetry\",\"temp\":" + String(temp, 1) + ",\"hum\":" + String(hum, 1) + ",\"pir\":" + String(pirActual) + "}";
+      SerialBT.println(payload);
+      Serial.println(payload);
     }
-
-    Serial.print("PIR (D34) : ");
-    Serial.println(pir == HIGH ? "MOVIMIENTO DETECTADO" : "Sin movimiento");
-
-    if (!rfidConectado) {
-      Serial.println("RFID      : Pendiente de conectar");
-    }
-    Serial.println("--------------------------\n");
   }
 }
