@@ -11,6 +11,8 @@ import { AlertsManagement } from '@/components/alerts-management'
 import { DeviceManagement } from '@/components/device-management'
 import { PeopleManagement } from '@/components/people-management'
 import { SupervisorDashboard } from '@/components/supervisor-dashboard'
+import { SupervisorMonitoring } from '@/components/supervisor-monitoring'
+import { SupervisorReadingHistory } from '@/components/supervisor-reading-history'
 import { AdminDashboard } from '@/components/admin-dashboard'
 import { AccessZoneMonitor } from '@/components/access-zone-monitor'
 import { EcbdAnalytics } from '@/components/ecbd-analytics'
@@ -203,22 +205,24 @@ function Content({ path }: { path: string }) {
   if (path === '/admin/monitoreo/parametros') return <AdminParameterManagement />
   if (path === '/monitoreo/parametros') return <RoomManagement />
   if (path === '/accesos' || path === '/supervisor/accesos') return <AccessZoneMonitor />
-  if (path === '/monitoreo' || path === '/supervisor/monitoreo') {
+  if (path === '/supervisor/monitoreo') return <SupervisorMonitoring />
+  if (path === '/monitoreo') {
     return (
       <LiveApiList
         title="Monitoreo ambiental"
         eyebrow="Supervisión"
-        description="Lecturas e histórico disponibles en FastAPI."
+        description="Lecturas e histórico ambiental de los cuartos supervisados."
         loader={liveLoaders.monitoring}
       />
     )
   }
-  if (path === '/monitoreo/historico' || path === '/supervisor/monitoreo/historico') {
+  if (path === '/supervisor/monitoreo/historico') return <SupervisorReadingHistory />
+  if (path === '/monitoreo/historico') {
     return (
       <LiveApiList
         title="Histórico"
         eyebrow="Supervisión"
-        description="Tendencias ambientales consultadas desde FastAPI."
+        description="Consulta el historial de lecturas ambientales."
         loader={liveLoaders.monitoring}
       />
     )
