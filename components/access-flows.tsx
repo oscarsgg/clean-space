@@ -524,9 +524,6 @@ export function RfidAccessPage({ cuartoId }: { cuartoId: string }) {
         </div>
       )}
 
-      <p className="mt-6 text-center text-xs text-[#5a6f78]">
-        Terminal exclusiva para apertura física de puertas del cuarto limpio · no inicia sesión en el portal web.
-      </p>
     </Shell>
   )
 }

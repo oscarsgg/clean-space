@@ -2,8 +2,10 @@
 
 import Image from 'next/image'
 import Link from 'next/link'
-import { useState } from 'react'
-import { Activity, ArrowDown, ArrowRight, ArrowUpRight, Menu, ShieldCheck, X } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Activity, ArrowDown, ArrowRight, ArrowUpRight, Menu, Moon, ShieldCheck, Sun, X } from 'lucide-react'
+
+const THEME_STORAGE_KEY = 'cleanspace_theme'
 
 const navigation = [
   { href: '#plataforma', label: 'Plataforma' },
@@ -34,6 +36,30 @@ const capabilities = [
 
 export function CleanSpaceLanding() {
   const [menuOpen, setMenuOpen] = useState(false)
+  const [isDark, setIsDark] = useState(false)
+
+  useEffect(() => {
+    try {
+      const darkPreferred = window.localStorage.getItem(THEME_STORAGE_KEY) === 'dark'
+      setIsDark(darkPreferred)
+      document.documentElement.classList.toggle('dark', darkPreferred)
+    } catch {
+      setIsDark(false)
+    }
+  }, [])
+
+  function toggleTheme() {
+    setIsDark((current) => {
+      const next = !current
+      document.documentElement.classList.toggle('dark', next)
+      try {
+        window.localStorage.setItem(THEME_STORAGE_KEY, next ? 'dark' : 'light')
+      } catch {
+        // Keep the selected theme for this page even when storage is unavailable.
+      }
+      return next
+    })
+  }
 
   function closeMenu() {
     setMenuOpen(false)
@@ -75,7 +101,17 @@ export function CleanSpaceLanding() {
             ))}
           </nav>
 
-          <div className="hidden items-center md:flex">
+          <div className="hidden items-center gap-3 md:flex">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+              title={isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+              className="hidden min-h-11 items-center justify-center gap-2 rounded-full border border-[#d2dfdc] bg-white px-4 text-sm font-semibold text-[#36545d] transition-colors hover:bg-[#edf5f3] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[#067069] dark:border-[#2b4350] dark:bg-[#13222b] dark:text-[#d7e6ea] dark:hover:bg-[#182b36] lg:inline-flex"
+            >
+              {isDark ? <Sun aria-hidden="true" className="size-4 text-amber-400" /> : <Moon aria-hidden="true" className="size-4 text-[#067069] dark:text-teal-300" />}
+              <span>{isDark ? 'Modo claro' : 'Modo oscuro'}</span>
+            </button>
             <Link
               href="/login"
               className="group inline-flex min-h-11 items-center justify-center gap-3 rounded-full bg-[#17313b] px-5 text-sm font-semibold text-white transition-[background-color,transform] duration-150 hover:-translate-y-0.5 hover:bg-[#244b56] active:translate-y-px focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[#067069]"
@@ -123,6 +159,16 @@ export function CleanSpaceLanding() {
           </nav>
         </div>
       </header>
+
+      <button
+        type="button"
+        onClick={toggleTheme}
+        aria-label={isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+        title={isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+        className="fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] right-4 z-[60] inline-flex size-12 items-center justify-center rounded-full border border-[#d2dfdc] bg-white text-[#36545d] shadow-[0_8px_24px_rgba(18,49,66,0.18)] transition duration-150 hover:-translate-y-0.5 hover:bg-[#edf5f3] active:translate-y-px focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[#067069] dark:border-[#2b4350] dark:bg-[#13222b] dark:text-[#d7e6ea] dark:hover:bg-[#182b36] lg:hidden"
+      >
+        {isDark ? <Sun aria-hidden="true" className="size-5 text-amber-400" /> : <Moon aria-hidden="true" className="size-5 text-[#067069] dark:text-teal-300" />}
+      </button>
 
       <main id="contenido" className="outline-none">
         <section
