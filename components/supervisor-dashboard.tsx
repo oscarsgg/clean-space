@@ -2,14 +2,14 @@
 
 import { useMemo, useState } from 'react'
 import useSWR from 'swr'
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import {
   Activity,
+  ArrowLeftRight,
   AlertTriangle,
   Bot,
-  CheckCircle2,
-  DoorOpen,
-  Download,
-  FileText,
+  ChevronLeft,
+  ChevronRight,
   LoaderCircle,
   Lock,
   Radio,
@@ -23,10 +23,10 @@ import {
 import {
   api,
   type AgentDecision,
-  type AgentReport,
   type SupervisorRoomSummary,
   type SupervisorSummary,
 } from '@/lib/api'
+import { AdminButton, AdminEmpty, AdminError, AdminField, AdminKpi, AdminLoading, AdminPageHeader, AdminPanel, adminInputClass } from '@/components/admin-ui'
 import { userFacingClientError } from '@/lib/user-facing-errors.mjs'
 import { useRealtimeEvents } from '@/hooks/use-realtime-events'
 import { AgentConsole } from '@/components/agent-drawer'
@@ -39,19 +39,16 @@ function normalizeDecisions(value: unknown): AgentDecision[] {
   return []
 }
 
-function normalizeReports(value: unknown): AgentReport[] {
-  if (Array.isArray(value)) return value as AgentReport[]
-  if (value && typeof value === 'object' && Array.isArray((value as { items?: unknown }).items)) {
-    return (value as { items: AgentReport[] }).items
-  }
-  return []
-}
-
 function formatDateTime(value?: string | null) {
   if (!value) return 'Fecha no disponible'
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return 'Fecha no disponible'
   return date.toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' })
+}
+
+function formatChartDate(value: string) {
+  const date = new Date(`${value}T12:00:00`)
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString('es-MX', { day: '2-digit', month: 'short' })
 }
 
 const METRIC_LABELS: Record<string, string> = {
@@ -66,36 +63,37 @@ function decisionStyle(decisionType: string) {
   if (type === 'ALLOW') {
     return {
       badge: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30',
-      label: 'ALLOW',
+      label: 'Permitido',
     }
   }
   if (type === 'DENY') {
     return {
       badge: 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30',
-      label: 'DENY',
+      label: 'Denegado',
     }
   }
   if (type === 'LOCK') {
     return {
       badge: 'bg-yellow-50 text-yellow-800 border-yellow-200 dark:bg-yellow-500/15 dark:text-yellow-300 dark:border-yellow-500/30',
-      label: 'LOCK',
+      label: 'Bloqueo',
     }
   }
   if (type === 'COMMAND') {
     return {
-      badge: 'bg-fuchsia-50 text-fuchsia-700 border-fuchsia-200 dark:bg-fuchsia-500/15 dark:text-fuchsia-300 dark:border-fuchsia-500/30',
-      label: 'COMMAND',
+      badge: 'bg-teal-50 text-teal-800 border-teal-200 dark:bg-teal-500/10 dark:text-teal-300 dark:border-teal-500/30',
+      label: 'Comando',
     }
   }
   return {
-    badge: 'bg-fuchsia-50 text-fuchsia-700 border-fuchsia-200 dark:bg-fuchsia-500/15 dark:text-fuchsia-300 dark:border-fuchsia-500/30',
-    label: type || 'ALERT',
+    badge: 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-700/40 dark:text-slate-200 dark:border-slate-600',
+    label: type === 'ALERT' ? 'Aviso' : type || 'Aviso',
   }
 }
 
 export function SupervisorDashboard() {
   const [periodDays, setPeriodDays] = useState(7)
   const [selectedRoom, setSelectedRoom] = useState('')
+  const [roomPage, setRoomPage] = useState(0)
   const summaryQuery = useMemo(() => {
     const end = new Date()
     const start = new Date(end.getTime() - periodDays * 86400000)
@@ -120,12 +118,6 @@ export function SupervisorDashboard() {
     return api.agent.decisions(query)
   })
 
-  const {
-    data: reportsRaw,
-    isLoading: reportsLoading,
-    mutate: mutateReports,
-  } = useSWR('agent-reports', api.agent.reports)
-
   const { status: realtimeStatus } = useRealtimeEvents({
     mutateKeys: ['supervisor-summary', 'agent-decisions'],
   })
@@ -133,15 +125,35 @@ export function SupervisorDashboard() {
   const [commandBusyKey, setCommandBusyKey] = useState<string | null>(null)
   const [commandNotice, setCommandNotice] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null)
 
-  const [reportTitle, setReportTitle] = useState('')
-  const [reportRoomId, setReportRoomId] = useState('')
-  const [creatingReport, setCreatingReport] = useState(false)
-  const [exportingKey, setExportingKey] = useState<string | null>(null)
-  const [reportNotice, setReportNotice] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null)
-
   const rooms = summary?.rooms ?? []
   const decisions = useMemo(() => normalizeDecisions(decisionsRaw), [decisionsRaw])
-  const reports = useMemo(() => normalizeReports(reportsRaw), [reportsRaw])
+  const roomConditionData = useMemo(() => rooms.map((room) => {
+    const comparable = Object.values(room.metrics ?? {}).filter((metric) =>
+      typeof metric.value === 'number' && Number.isFinite(metric.value)
+      && typeof metric.min_value === 'number' && Number.isFinite(metric.min_value)
+      && typeof metric.max_value === 'number' && Number.isFinite(metric.max_value),
+    )
+    return {
+      code: room.code,
+      name: room.name,
+      inRange: comparable.filter((metric) => metric.in_range).length,
+      outOfRange: comparable.filter((metric) => !metric.in_range).length,
+      comparable: comparable.length,
+    }
+  }).filter((room) => room.comparable > 0), [rooms])
+  const comparableCount = roomConditionData.reduce((total, room) => total + room.comparable, 0)
+  const outOfRangeCount = roomConditionData.reduce((total, room) => total + room.outOfRange, 0)
+  const totalCapacity = rooms.reduce((total, room) => total + (Number.isFinite(room.capacity) ? room.capacity : 0), 0)
+  const denialRate = summary?.total_events ? Math.round((summary.denied / summary.total_events) * 1000) / 10 : null
+  const roomsPerPage = 2
+  const roomPageCount = Math.max(1, Math.ceil(rooms.length / roomsPerPage))
+  const currentRoomPage = Math.min(roomPage, roomPageCount - 1)
+  const visibleRooms = rooms.slice(currentRoomPage * roomsPerPage, (currentRoomPage + 1) * roomsPerPage)
+  const chartStyle = {
+    grid: 'var(--border)',
+    tick: 'var(--muted-foreground)',
+    tooltip: { borderRadius: 12, borderColor: 'var(--border)', backgroundColor: 'var(--popover)', color: 'var(--popover-foreground)' },
+  }
 
   const triggerDeviceCommand = async (
     room: SupervisorRoomSummary,
@@ -154,6 +166,11 @@ export function SupervisorDashboard() {
       })
       return
     }
+    const commandLabel = {
+      bloquear: 'Bloquear acceso por 60 segundos',
+      normal: 'Restablecer modo normal',
+      leer_ahora: 'Solicitar lectura',
+    }[command]
     const key = `${room.id}-${command}`
     setCommandBusyKey(key)
     setCommandNotice(null)
@@ -162,7 +179,7 @@ export function SupervisorDashboard() {
       await api.sendCommand({ device_id: room.device_id, command, payload })
       setCommandNotice({
         tone: 'ok',
-        text: `Comando "${command}" enviado al dispositivo ${room.device_code ?? `#${room.device_id}`} (${room.code}).`,
+        text: `${commandLabel} enviado a ${room.device_code ?? 'el dispositivo'} del cuarto ${room.code}.`,
       })
       void mutateSummary()
       void mutateDecisions()
@@ -176,158 +193,62 @@ export function SupervisorDashboard() {
     }
   }
 
-  const handleCreateReport = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    setCreatingReport(true)
-    setReportNotice(null)
-    try {
-      await api.agent.createReport({
-        title: reportTitle.trim() || undefined,
-        cleanroom_id: reportRoomId ? Number(reportRoomId) : null,
-      })
-      setReportTitle('')
-      setReportNotice({ tone: 'ok', text: 'Reporte operativo generado y almacenado.' })
-      await mutateReports()
-    } catch (cause) {
-      setReportNotice({
-        tone: 'err',
-        text: userFacingClientError(cause),
-      })
-    } finally {
-      setCreatingReport(false)
-    }
-  }
-
-  const handleExportReport = async (reportId: number, format: 'json' | 'md' | 'csv') => {
-    const key = `${reportId}-${format}`
-    setExportingKey(key)
-    setReportNotice(null)
-    try {
-      const file = await api.agent.exportReport(reportId, format)
-      const blob = new Blob([file.content], { type: file.contentType })
-      const url = URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = file.filename
-      document.body.appendChild(link)
-      link.click()
-      link.remove()
-      URL.revokeObjectURL(url)
-    } catch (cause) {
-      setReportNotice({
-        tone: 'err',
-        text: userFacingClientError(cause),
-      })
-    } finally {
-      setExportingKey(null)
-    }
-  }
-
   const refreshAll = () => {
     void mutateSummary()
     void mutateDecisions()
-    void mutateReports()
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#067069] dark:text-[#2dd4bf]">
-            Supervisión · centro de control
-          </p>
-          <h1 className="mt-1 text-3xl font-semibold tracking-tight text-[#102d3b] dark:text-[#e6f0f2]">
-            Resumen operativo del supervisor
-          </h1>
-          <p className="mt-1.5 max-w-2xl text-sm text-[#5a6f78] dark:text-[#94adb8]">
-            Monitoreo en vivo de cuartos limpios, decisiones reactivas del agente y generación de reportes auditables.
-          </p>
-        </div>
+    <div className="flex flex-col gap-6 sm:gap-7">
+      <AdminPageHeader
+        eyebrow="Supervisión · operación"
+        title="Centro de supervisión"
+        description="Consulta accesos, aforo y condiciones ambientales de tus cuartos limpios."
+        actions={<div className="grid w-full gap-3 sm:grid-cols-2 lg:w-auto lg:min-w-[24rem]">
+          <AdminField label="Periodo">
+            <select aria-label="Periodo de actividad" value={periodDays} onChange={(event) => setPeriodDays(Number(event.target.value))} className={adminInputClass}>
+              <option value={7}>Últimos 7 días</option>
+              <option value={30}>Últimos 30 días</option>
+              <option value={90}>Últimos 90 días</option>
+            </select>
+          </AdminField>
+          <AdminField label="Cuarto">
+            <select aria-label="Cuarto asignado" value={selectedRoom} onChange={(event) => { setSelectedRoom(event.target.value); setRoomPage(0) }} className={adminInputClass}>
+              <option value="">Todos mis cuartos</option>
+              {rooms.map((room) => <option key={room.id} value={room.id}>{room.code} · {room.name}</option>)}
+            </select>
+          </AdminField>
+          <div className="flex items-center justify-between gap-2 sm:col-span-2">
+            <span className={`inline-flex min-h-10 items-center gap-2 rounded-xl border px-3 text-xs font-semibold ${realtimeStatus === 'connected' ? 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300' : 'border-yellow-200 bg-yellow-50 text-yellow-900 dark:border-yellow-500/30 dark:bg-yellow-500/10 dark:text-yellow-300'}`}>
+              <span aria-hidden="true" className={`size-2 rounded-full ${realtimeStatus === 'connected' ? 'animate-pulse bg-emerald-500' : 'bg-yellow-500'}`} />
+              {realtimeStatus === 'connected' ? 'En vivo' : realtimeStatus === 'reconnecting' ? 'Reconectando…' : 'Conectando…'}
+            </span>
+            <AdminButton type="button" variant="secondary" onClick={refreshAll} disabled={summaryLoading}>
+              <RefreshCw aria-hidden="true" className={`size-4 ${summaryLoading ? 'animate-spin' : ''}`} />
+              {summaryLoading ? 'Actualizando…' : 'Actualizar'}
+            </AdminButton>
+          </div>
+        </div>}
+      />
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <select aria-label="Periodo de actividad" value={periodDays} onChange={event => setPeriodDays(Number(event.target.value))} className="rounded-xl border border-[#dce8eb] bg-white px-3 py-2 text-xs dark:border-[#233a47] dark:bg-[#101e26]"><option value={7}>7 días</option><option value={30}>30 días</option><option value={90}>90 días</option></select>
-          <select aria-label="Cuarto asignado" value={selectedRoom} onChange={event => setSelectedRoom(event.target.value)} className="rounded-xl border border-[#dce8eb] bg-white px-3 py-2 text-xs dark:border-[#233a47] dark:bg-[#101e26]"><option value="">Todos mis cuartos</option>{rooms.map(room => <option key={room.id} value={room.id}>{room.code}</option>)}</select>
-          <span
-            className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold ${
-              realtimeStatus === 'connected'
-                ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300'
-                : 'border-yellow-200 bg-yellow-50 text-yellow-800 dark:border-yellow-500/30 dark:bg-yellow-500/15 dark:text-yellow-300'
-            }`}
-          >
-            <span
-              className={`size-2 rounded-full ${
-                realtimeStatus === 'connected' ? 'animate-pulse bg-emerald-500' : 'bg-yellow-500'
-              }`}
-            />
-            {realtimeStatus === 'connected'
-              ? 'Stream SSE en vivo'
-              : realtimeStatus === 'reconnecting'
-                ? 'Reconectando stream…'
-                : 'Conectando stream…'}
-          </span>
+      {summaryError && <AdminError error={summaryError} fallback="No se pudo cargar el resumen de supervisión. Inténtalo de nuevo." />}
 
-          <button
-            type="button"
-            onClick={refreshAll}
-            className="inline-flex items-center gap-2 rounded-xl border border-[#dce8eb] bg-white px-3.5 py-2 text-xs font-semibold text-[#29434e] transition hover:bg-[#f4f9f8] dark:border-[#233a47] dark:bg-[#101e26] dark:text-[#e6f0f2] dark:hover:bg-[#182b36]"
-          >
-            <RefreshCw className="size-3.5" />
-            Actualizar
-          </button>
-        </div>
-      </div>
-
-      {summaryError && (
-        <div
-          role="alert"
-          className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-500/30 dark:bg-red-950/40 dark:text-red-200"
-        >
-          No se pudo consultar el resumen de supervisión: {userFacingClientError(summaryError)}
-        </div>
-      )}
-
-      {/* 6 KPIs globales */}
-      <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
-        <KpiCard
-          label="Eventos totales"
-          value={summaryLoading ? '—' : String(summary?.total_events ?? 0)}
-          icon={<Activity className="size-4" />}
-        />
-        <KpiCard
-          label="Entradas"
-          value={summaryLoading ? '—' : String(summary?.entries ?? 0)}
-          tone="emerald"
-          icon={<DoorOpen className="size-4" />}
-        />
-        <KpiCard
-          label="Salidas"
-          value={summaryLoading ? '—' : String(summary?.exits ?? 0)}
-          tone="sky"
-          icon={<CheckCircle2 className="size-4" />}
-        />
-        <KpiCard
-          label="Denegados"
-          value={summaryLoading ? '—' : String(summary?.denied ?? 0)}
-          tone="rose"
-          icon={<ShieldAlert className="size-4" />}
-        />
-        <KpiCard
-          label="Ocupación actual"
-          value={summaryLoading ? '—' : String(summary?.current_occupancy ?? 0)}
-          tone="teal"
-          icon={<Users className="size-4" />}
-        />
-        <KpiCard
-          label="Avisos activos"
-          value={summaryLoading ? '—' : String(summary?.active_alerts ?? 0)}
-          tone={(summary?.active_alerts ?? 0) > 0 ? 'amber' : 'emerald'}
-          icon={<AlertTriangle className="size-4" />}
-        />
+      <section aria-label="Indicadores de supervisión" className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
+        <AdminKpi label="Eventos de acceso" value={!summary ? '—' : summary.total_events.toLocaleString('es-MX')} detail={!summary ? (summaryLoading ? 'Consultando el periodo…' : 'Información no disponible') : `${summary.entries.toLocaleString('es-MX')} entradas · ${summary.exits.toLocaleString('es-MX')} salidas`} icon={<ArrowLeftRight className="size-4" />} tone="slate" />
+        <AdminKpi label="Accesos denegados" value={!summary ? '—' : summary.denied.toLocaleString('es-MX')} detail={!summary ? (summaryLoading ? 'Consultando el periodo…' : 'Información no disponible') : denialRate === null ? 'Sin eventos para calcular proporción' : `${denialRate}% de los eventos del periodo`} icon={<ShieldAlert className="size-4" />} tone="rose" />
+        <AdminKpi label="Ocupación actual" value={!summary ? '—' : rooms.length ? `${summary.current_occupancy} / ${totalCapacity}` : '—'} detail={!summary ? (summaryLoading ? 'Consultando cuartos…' : 'Información no disponible') : rooms.length ? 'Personas dentro / capacidad registrada' : 'No hay cuartos asignados'} icon={<Users className="size-4" />} tone="teal" />
+        <AdminKpi label="Avisos activos" value={!summary ? '—' : String(summary.active_alerts)} detail={summary ? 'Estado actual de tus cuartos' : summaryLoading ? 'Consultando avisos…' : 'Información no disponible'} icon={<AlertTriangle className="size-4" />} tone={(summary?.active_alerts ?? 0) > 0 ? 'amber' : 'teal'} />
+        <AdminKpi label="Variables fuera de rango" value={!summary ? '—' : comparableCount ? outOfRangeCount.toLocaleString('es-MX') : '—'} detail={!summary ? (summaryLoading ? 'Revisando lecturas actuales…' : 'Información no disponible') : comparableCount ? `${comparableCount.toLocaleString('es-MX')} lecturas actuales con límites` : 'Sin lecturas comparables con límites'} icon={<Wind className="size-4" />} tone={outOfRangeCount > 0 ? 'rose' : 'teal'} />
       </section>
 
-      <section className="grid gap-5 xl:grid-cols-2">
-        <article className="rounded-2xl border border-[#e5edf0] bg-white p-5 dark:border-[#1e3340] dark:bg-[#101e26]"><h2 className="font-semibold">Accesos por día</h2><p className="text-xs text-[#5a6f78]">Permitidos y denegados · periodo seleccionado</p>{!summaryLoading && !summary?.access_series?.length ? <p className="py-12 text-center text-sm text-[#5a6f78]">Sin eventos en el periodo.</p> : <div className="mt-5 flex h-44 items-end gap-2 overflow-x-auto" tabIndex={0} role="region" aria-label="Accesos por día">{(summary?.access_series ?? []).map(day => { const max = Math.max(1, ...summary!.access_series!.map(x => x.allowed + x.denied)); return <div key={day.date} className="flex h-full min-w-7 flex-1 flex-col justify-end gap-1 text-center"><div title={`Permitidos ${day.allowed}`} className="mx-auto w-3/4 rounded-t bg-teal-600" style={{height:`${Math.max(3,day.allowed/max*80)}%`}}/><div title={`Denegados ${day.denied}`} className="mx-auto w-3/4 bg-rose-400" style={{height:`${day.denied?Math.max(3,day.denied/max*80):0}%`}}/><span className="text-[9px] text-[#5a6f78]">{day.date.slice(5)}</span></div>})}</div>}</article>
-        <article className="rounded-2xl border border-[#e5edf0] bg-white p-5 dark:border-[#1e3340] dark:bg-[#101e26]"><h2 className="font-semibold">Lecturas ambientales recientes</h2><p className="text-xs text-[#5a6f78]">Promedio diario por métrica · hasta 5,000 lecturas</p>{!summaryLoading && !summary?.environment_series?.length ? <p className="py-12 text-center text-sm text-[#5a6f78]">Sin lecturas en el periodo.</p> : <div className="mt-4 max-h-48 space-y-2 overflow-auto rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#067069]" tabIndex={0} role="region" aria-label="Lecturas ambientales recientes">{(summary?.environment_series ?? []).slice(-20).map((reading,index) => <div key={`${reading.date}-${reading.metric}-${index}`} className="flex items-center gap-3 text-xs"><span className="w-24 shrink-0 text-[#5a6f78]">{reading.date.slice(5)} · {reading.metric}</span><div className="h-2 flex-1 rounded-full bg-slate-100 dark:bg-slate-800"><div className="h-full rounded-full bg-fuchsia-600" style={{width:`${Math.min(100,Math.max(4,Number(reading.average)))}%`}}/></div><b>{reading.average} {reading.unit}</b></div>)}</div>}</article>
+      <section aria-label="Accesos y estado ambiental" className="grid min-w-0 gap-5 xl:grid-cols-2">
+        <AdminPanel title="Accesos por día" description="Eventos permitidos y denegados · periodo seleccionado">
+          {!summary && summaryLoading ? <div role="status" className="m-5 h-64 animate-pulse rounded-xl bg-muted" /> : summaryError && !summary ? <AdminEmpty title="No se pudieron cargar los accesos" description="Vuelve a intentarlo en unos momentos." /> : (summary?.access_series ?? []).length ? <div className="p-4 sm:p-5"><div className="h-64 w-full" role="img" aria-label="Gráfica de accesos permitidos y denegados por día"><ResponsiveContainer width="100%" height="100%"><AreaChart data={summary?.access_series ?? []} margin={{ top: 8, right: 10, bottom: 0, left: -18 }} accessibilityLayer><CartesianGrid strokeDasharray="3 3" vertical={false} stroke={chartStyle.grid} /><XAxis dataKey="date" tickFormatter={(value) => formatChartDate(String(value))} tickLine={false} axisLine={false} minTickGap={24} tick={{ fill: chartStyle.tick, fontSize: 11 }} /><YAxis allowDecimals={false} tickLine={false} axisLine={false} tick={{ fill: chartStyle.tick, fontSize: 11 }} /><Tooltip labelFormatter={(label) => formatChartDate(String(label))} contentStyle={chartStyle.tooltip} /><Legend wrapperStyle={{ fontSize: 12, color: chartStyle.tick }} /><Area type="monotone" dataKey="allowed" name="Permitidos" stackId="access" stroke="#087f7b" strokeWidth={2.5} fill="#087f7b" fillOpacity={0.18} /><Area type="monotone" dataKey="denied" name="Denegados" stackId="access" stroke="#e11d48" strokeWidth={2.5} fill="#e11d48" fillOpacity={0.16} /></AreaChart></ResponsiveContainer></div><p className="mt-2 text-xs leading-5 text-muted-foreground">{(summary?.total_events ?? 0).toLocaleString('es-MX')} eventos · {(summary?.entries ?? 0).toLocaleString('es-MX')} entradas · {(summary?.exits ?? 0).toLocaleString('es-MX')} salidas</p></div> : <AdminEmpty title="Sin eventos de acceso" description="No hay registros en el periodo y cuarto seleccionados." />}
+        </AdminPanel>
+
+        <AdminPanel title="Estado ambiental por cuarto" description="Lecturas actuales comparadas con los límites definidos para cada variable">
+          {!summary && summaryLoading ? <div role="status" className="m-5 h-64 animate-pulse rounded-xl bg-muted" /> : summaryError && !summary ? <AdminEmpty title="No se pudo cargar el estado ambiental" description="Vuelve a intentarlo en unos momentos." /> : roomConditionData.length ? <div className="p-4 sm:p-5"><div className="w-full" style={{ height: Math.max(240, roomConditionData.length * 40) }} role="img" aria-label="Comparación de variables ambientales dentro y fuera de rango por cuarto"><ResponsiveContainer width="100%" height="100%"><BarChart data={roomConditionData} layout="vertical" margin={{ top: 4, right: 12, bottom: 0, left: 4 }} accessibilityLayer><CartesianGrid strokeDasharray="3 3" horizontal={false} stroke={chartStyle.grid} /><XAxis type="number" allowDecimals={false} tickLine={false} axisLine={false} tick={{ fill: chartStyle.tick, fontSize: 11 }} /><YAxis type="category" dataKey="code" width={64} tickLine={false} axisLine={false} tick={{ fill: chartStyle.tick, fontSize: 11 }} /><Tooltip formatter={(value, name) => [value, name]} labelFormatter={(code) => roomConditionData.find((room) => room.code === code)?.name ?? String(code)} contentStyle={chartStyle.tooltip} /><Legend wrapperStyle={{ fontSize: 12, color: chartStyle.tick }} /><Bar dataKey="inRange" name="Dentro de rango" stackId="conditions" fill="#0f9f82" maxBarSize={22} /><Bar dataKey="outOfRange" name="Fuera de rango" stackId="conditions" fill="#e11d48" radius={[0, 4, 4, 0]} maxBarSize={22} /></BarChart></ResponsiveContainer></div><p className="mt-3 text-xs leading-5 text-muted-foreground">{comparableCount.toLocaleString('es-MX')} variables comparables · {outOfRangeCount.toLocaleString('es-MX')} fuera de rango. Se excluyen lecturas sin límites configurados.</p></div> : <AdminEmpty title="Sin lecturas comparables" description="Se necesitan lecturas actuales y límites definidos para mostrar el estado ambiental." />}
+        </AdminPanel>
       </section>
 
       {commandNotice && (
@@ -343,34 +264,51 @@ export function SupervisorDashboard() {
         </div>
       )}
 
-      {/* Tarjetas por Cuarto Limpio */}
-      <section className="flex flex-col gap-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-base font-semibold text-[#163542] dark:text-[#e6f0f2]">
-            Estado por cuarto limpio
-          </h2>
-          <span className="text-xs text-[#5a6f78] dark:text-[#94adb8]">
-            {rooms.length} {rooms.length === 1 ? 'sala asignada' : 'salas asignadas'}
-          </span>
+      <section aria-labelledby="rooms-heading" className="flex flex-col gap-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 id="rooms-heading" className="text-lg font-semibold tracking-tight text-foreground">Estado por cuarto limpio</h2>
+            <p className="mt-1 text-sm text-muted-foreground">Aforo, ocupantes, lecturas y controles disponibles.</p>
+          </div>
+          <div className="flex items-center justify-between gap-3 sm:justify-end">
+            <span className="text-xs tabular-nums text-muted-foreground">
+              {rooms.length} {rooms.length === 1 ? 'cuarto asignado' : 'cuartos asignados'}
+            </span>
+            {rooms.length > roomsPerPage && <nav aria-label="Paginación de cuartos" className="flex items-center gap-2">
+              <span aria-live="polite" className="min-w-20 text-center text-xs tabular-nums text-muted-foreground">
+                {currentRoomPage * roomsPerPage + 1}–{Math.min((currentRoomPage + 1) * roomsPerPage, rooms.length)} de {rooms.length}
+              </span>
+              <button type="button" aria-label="Cuartos anteriores" disabled={currentRoomPage === 0} onClick={() => setRoomPage(currentRoomPage - 1)} className="inline-flex size-11 items-center justify-center rounded-xl border border-border bg-card text-foreground transition hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-40">
+                <ChevronLeft aria-hidden="true" className="size-4" />
+              </button>
+              <button type="button" aria-label="Siguientes cuartos" disabled={currentRoomPage >= roomPageCount - 1} onClick={() => setRoomPage(currentRoomPage + 1)} className="inline-flex size-11 items-center justify-center rounded-xl border border-border bg-card text-foreground transition hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-40">
+                <ChevronRight aria-hidden="true" className="size-4" />
+              </button>
+            </nav>}
+          </div>
         </div>
 
         {summaryLoading ? (
-          <div className="flex min-h-40 items-center justify-center gap-2 rounded-2xl border border-[#e5edf0] bg-white text-sm text-[#5a6f78] dark:border-[#1e3340] dark:bg-[#101e26] dark:text-[#94adb8]">
-            <LoaderCircle className="size-4 animate-spin" />
-            Cargando cuartos limpios…
-          </div>
+          <AdminLoading label="Cargando el estado de tus cuartos…" />
+        ) : summaryError && !summary ? (
+          <AdminPanel><AdminEmpty title="No se pudo cargar el estado de los cuartos" description="Vuelve a intentarlo en unos momentos." /></AdminPanel>
         ) : rooms.length === 0 ? (
-          <div className="rounded-2xl border border-[#e5edf0] bg-white p-8 text-center text-sm text-[#5a6f78] dark:border-[#1e3340] dark:bg-[#101e26] dark:text-[#94adb8]">
-            No hay cuartos limpios asignados a este usuario.
-          </div>
+          <AdminPanel><AdminEmpty title="No hay cuartos asignados" description="Cuando tengas cuartos asignados, aquí podrás consultar aforo, lecturas y estado de sus dispositivos." /></AdminPanel>
         ) : (
           <div className="grid gap-5 lg:grid-cols-2">
-            {rooms.map((room) => {
+            {visibleRooms.map((room) => {
               const occupancyRatio = room.capacity > 0
                 ? Math.min(100, Math.round((room.current_occupancy / room.capacity) * 100))
                 : 0
               const nearCapacity = room.capacity > 0 && room.current_occupancy >= room.capacity
               const metricEntries = Object.entries(room.metrics ?? {})
+              const deviceStatusLabel = !room.device_id
+                ? 'Sin dispositivo'
+                : room.device_status === 'ACTIVE'
+                  ? 'En línea'
+                  : room.device_status === 'OFFLINE'
+                    ? 'Sin conexión'
+                    : 'Inactivo'
 
               return (
                 <article
@@ -394,7 +332,7 @@ export function SupervisorDashboard() {
                           }`}
                         >
                           <Radio className="size-3" />
-                          {room.device_code ?? 'Sin lector'} · {room.device_status ?? 'INACTIVO'}
+                          {room.device_code ?? 'Dispositivo'} · {deviceStatusLabel}
                         </span>
                       </div>
                       <h3 className="mt-2 text-lg font-semibold text-[#163542] dark:text-[#e6f0f2]">
@@ -455,9 +393,11 @@ export function SupervisorDashboard() {
                         <div
                           key={metricKey}
                           className={`rounded-xl border p-3 ${
-                            metric.in_range
-                              ? 'border-[#e5edf0] bg-[#f7fbfa] dark:border-[#1e3340] dark:bg-[#13222b]'
-                              : 'border-rose-200 bg-rose-50/70 dark:border-rose-500/30 dark:bg-rose-950/30'
+                            metric.value === null || metric.min_value === null || metric.max_value === null
+                              ? 'border-border bg-muted/40'
+                              : metric.in_range
+                                ? 'border-emerald-200 bg-emerald-50/70 dark:border-emerald-500/25 dark:bg-emerald-500/5'
+                                : 'border-rose-200 bg-rose-50/70 dark:border-rose-500/30 dark:bg-rose-950/30'
                           }`}
                         >
                           <div className="flex items-center justify-between gap-1">
@@ -466,72 +406,40 @@ export function SupervisorDashboard() {
                             </span>
                             <Wind
                               className={`size-3.5 ${
-                                metric.in_range ? 'text-[#067069] dark:text-[#2dd4bf]' : 'text-rose-600 dark:text-rose-400'
+                                metric.value !== null && metric.min_value !== null && metric.max_value !== null
+                                  ? metric.in_range ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-600 dark:text-rose-400'
+                                  : 'text-muted-foreground'
                               }`}
                             />
                           </div>
                           <p className="mt-1.5 text-base font-bold text-[#163542] dark:text-[#e6f0f2]">
-                            {metric.value !== null ? `${metric.value} ${metric.unit}` : '—'}
+                            {metric.value !== null ? `${metric.value} ${metric.unit}` : 'Sin lectura'}
                           </p>
                           <p className="mt-0.5 text-[10px] text-[#5a6f78] dark:text-[#94adb8]">
                             {metric.min_value !== null && metric.max_value !== null
-                              ? `Rango ${metric.min_value}–${metric.max_value}`
-                              : metric.in_range
-                                ? 'En rango'
-                                : 'Revisar'}
+                              ? `Límites ${metric.min_value}–${metric.max_value}`
+                              : 'Sin límites configurados'}
                           </p>
                         </div>
                       ))
                     )}
                   </div>
 
-                  {/* Botones de comando */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#edf2f3] pt-3 dark:border-[#1e3340]">
-                    <span className="text-[11px] text-[#5a6f78] dark:text-[#94adb8]">
-                      Control directo de actuador
-                    </span>
+                  <div className="flex flex-col gap-2 border-t border-border pt-3 sm:flex-row sm:items-center sm:justify-between">
+                    <span className="text-xs text-muted-foreground">Controles del dispositivo</span>
                     <div className="flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        disabled={!room.device_id || commandBusyKey !== null}
-                        onClick={() => void triggerDeviceCommand(room, 'bloquear')}
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-yellow-200 bg-yellow-50 px-3 py-1.5 text-xs font-semibold text-yellow-800 transition hover:bg-yellow-100 disabled:opacity-50 dark:border-yellow-500/30 dark:bg-yellow-500/15 dark:text-yellow-300 dark:hover:bg-yellow-500/25"
-                      >
-                        {commandBusyKey === `${room.id}-bloquear` ? (
-                          <LoaderCircle className="size-3.5 animate-spin" />
-                        ) : (
-                          <Lock className="size-3.5" />
-                        )}
+                      <AdminButton type="button" variant="secondary" disabled={!room.device_id || commandBusyKey !== null} onClick={() => void triggerDeviceCommand(room, 'bloquear')} className="border-amber-200 bg-amber-50 text-amber-900 hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
+                        {commandBusyKey === `${room.id}-bloquear` ? <LoaderCircle aria-hidden="true" className="size-4 animate-spin" /> : <Lock aria-hidden="true" className="size-4" />}
                         Bloquear
-                      </button>
-
-                      <button
-                        type="button"
-                        disabled={!room.device_id || commandBusyKey !== null}
-                        onClick={() => void triggerDeviceCommand(room, 'normal')}
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-[#dce8eb] bg-white px-3 py-1.5 text-xs font-semibold text-[#29434e] transition hover:bg-[#f4f9f8] disabled:opacity-50 dark:border-[#233a47] dark:bg-[#13222b] dark:text-[#d7e6ea] dark:hover:bg-[#182b36]"
-                      >
-                        {commandBusyKey === `${room.id}-normal` ? (
-                          <LoaderCircle className="size-3.5 animate-spin" />
-                        ) : (
-                          <Unlock className="size-3.5" />
-                        )}
-                        Normal
-                      </button>
-
-                      <button
-                        type="button"
-                        disabled={!room.device_id || commandBusyKey !== null}
-                        onClick={() => void triggerDeviceCommand(room, 'leer_ahora')}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-[#067069] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#055a55] disabled:opacity-50"
-                      >
-                        {commandBusyKey === `${room.id}-leer_ahora` ? (
-                          <LoaderCircle className="size-3.5 animate-spin" />
-                        ) : (
-                          <Activity className="size-3.5" />
-                        )}
+                      </AdminButton>
+                      <AdminButton type="button" variant="secondary" disabled={!room.device_id || commandBusyKey !== null} onClick={() => void triggerDeviceCommand(room, 'normal')}>
+                        {commandBusyKey === `${room.id}-normal` ? <LoaderCircle aria-hidden="true" className="size-4 animate-spin" /> : <Unlock aria-hidden="true" className="size-4" />}
+                        Modo normal
+                      </AdminButton>
+                      <AdminButton type="button" disabled={!room.device_id || commandBusyKey !== null} onClick={() => void triggerDeviceCommand(room, 'leer_ahora')}>
+                        {commandBusyKey === `${room.id}-leer_ahora` ? <LoaderCircle aria-hidden="true" className="size-4 animate-spin" /> : <Activity aria-hidden="true" className="size-4" />}
                         Leer ahora
-                      </button>
+                      </AdminButton>
                     </div>
                   </div>
                 </article>
@@ -555,7 +463,7 @@ export function SupervisorDashboard() {
                   Decisiones reactivas del agente
                 </h2>
                 <p className="text-xs text-[#5a6f78] dark:text-[#94adb8]">
-                  Reglas RN-03, RN-08, RN-10 y RN-11 persistidas en PostgreSQL
+                  Registro reciente de respuestas y reglas aplicadas
                 </p>
               </div>
             </div>
@@ -564,18 +472,18 @@ export function SupervisorDashboard() {
               aria-label="Filtrar decisiones por tipo"
               value={decisionFilter}
               onChange={(event) => setDecisionFilter(event.target.value)}
-              className="rounded-lg border border-[#dce8eb] bg-[#f7fbfa] px-2.5 py-1.5 text-xs font-medium text-[#29434e] outline-none focus:border-[#067069] dark:border-[#233a47] dark:bg-[#13222b] dark:text-[#e6f0f2]"
+              className={`${adminInputClass} min-h-10 sm:w-auto`}
             >
               <option value="ALL">Todas</option>
-              <option value="ALLOW">ALLOW</option>
-              <option value="DENY">DENY</option>
-              <option value="LOCK">LOCK</option>
-              <option value="ALERT">ALERT</option>
-              <option value="COMMAND">COMMAND</option>
+              <option value="ALLOW">Accesos permitidos</option>
+              <option value="DENY">Accesos denegados</option>
+              <option value="LOCK">Bloqueos</option>
+              <option value="ALERT">Avisos</option>
+              <option value="COMMAND">Comandos</option>
             </select>
           </div>
 
-          <div className="mt-4 flex max-h-[420px] flex-col gap-2.5 overflow-y-auto pr-1" tabIndex={0} role="region" aria-label="Lista con desplazamiento">
+          <div className="mt-4 flex max-h-[420px] flex-col gap-2.5 overflow-y-auto px-5 pb-5 pr-4 sm:px-6" tabIndex={0} role="region" aria-label="Bitácora de decisiones recientes">
             {decisionsLoading ? (
               <div className="flex items-center justify-center gap-2 py-12 text-xs text-[#5a6f78] dark:text-[#94adb8]">
                 <LoaderCircle className="size-4 animate-spin" />
@@ -654,170 +562,6 @@ export function SupervisorDashboard() {
         </div>
       </section>
 
-      {/* Generador y Exportación de Reportes */}
-      <section className="rounded-2xl border border-[#e5edf0] bg-white p-5 shadow-[0_8px_24px_rgba(18,49,66,0.04)] dark:border-[#1e3340] dark:bg-[#101e26]">
-        <div className="flex flex-col justify-between gap-4 border-b border-[#edf2f3] pb-4 dark:border-[#1e3340] lg:flex-row lg:items-center">
-          <div className="flex items-center gap-2.5">
-            <div className="flex size-9 items-center justify-center rounded-xl bg-[#eff8f7] text-[#067069] dark:bg-[#13313b] dark:text-[#5eead4]">
-              <FileText className="size-5" />
-            </div>
-            <div>
-              <h2 className="text-base font-semibold text-[#163542] dark:text-[#e6f0f2]">
-                Generador y exportación de reportes
-              </h2>
-              <p className="text-xs text-[#5a6f78] dark:text-[#94adb8]">
-                Consolida ocupación, alertas y decisiones en JSON, Markdown o CSV
-              </p>
-            </div>
-          </div>
-
-          <form onSubmit={handleCreateReport} className="flex flex-wrap items-center gap-2">
-            <input
-              type="text"
-              value={reportTitle}
-              onChange={(event) => setReportTitle(event.target.value)}
-              placeholder="Título del reporte (opcional)"
-              className="rounded-xl border border-[#dce8eb] bg-[#f9fcfc] px-3 py-2 text-xs text-[#163542] outline-none focus:border-[#067069] dark:border-[#233a47] dark:bg-[#0d1820] dark:text-[#e6f0f2]"
-            />
-            <select
-              aria-label="Cuarto del reporte"
-              value={reportRoomId}
-              onChange={(event) => setReportRoomId(event.target.value)}
-              className="rounded-xl border border-[#dce8eb] bg-[#f9fcfc] px-3 py-2 text-xs text-[#29434e] outline-none focus:border-[#067069] dark:border-[#233a47] dark:bg-[#0d1820] dark:text-[#e6f0f2]"
-            >
-              <option value="">Todas las salas</option>
-              {rooms.map((room) => (
-                <option key={room.id} value={String(room.id)}>
-                  {room.code}
-                </option>
-              ))}
-            </select>
-            <button
-              type="submit"
-              disabled={creatingReport}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#067069] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#055a55] disabled:opacity-60"
-            >
-              {creatingReport ? (
-                <LoaderCircle className="size-3.5 animate-spin" />
-              ) : (
-                <FileText className="size-3.5" />
-              )}
-              Generar reporte
-            </button>
-          </form>
-        </div>
-
-        {reportNotice && (
-          <div
-            role={reportNotice.tone === 'err' ? 'alert' : 'status'}
-            className={`mt-4 rounded-xl border px-3.5 py-2.5 text-xs ${
-              reportNotice.tone === 'err'
-                ? 'border-red-200 bg-red-50 text-red-800 dark:border-red-500/30 dark:bg-red-950/40 dark:text-red-200'
-                : 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-950/40 dark:text-emerald-200'
-            }`}
-          >
-            {reportNotice.text}
-          </div>
-        )}
-
-        <div className="mt-4">
-          {reportsLoading ? (
-            <div className="flex items-center justify-center gap-2 py-8 text-xs text-[#5a6f78] dark:text-[#94adb8]">
-              <LoaderCircle className="size-4 animate-spin" />
-              Cargando reportes…
-            </div>
-          ) : reports.length === 0 ? (
-            <p className="py-6 text-center text-xs text-[#5a6f78] dark:text-[#94adb8]">
-              Aún no se han generado reportes operativos.
-            </p>
-          ) : (
-            <div className="divide-y divide-[#edf2f3] dark:divide-[#1e3340]">
-              {reports.slice(0, 8).map((report) => (
-                <div
-                  key={report.id}
-                  className="flex flex-col justify-between gap-3 py-3.5 sm:flex-row sm:items-center"
-                >
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="text-sm font-semibold text-[#163542] dark:text-[#e6f0f2]">
-                        {report.title}
-                      </p>
-                      <span className="rounded-md bg-[#eff8f7] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#067069] dark:bg-[#13313b] dark:text-[#5eead4]">
-                        #{report.id}
-                      </span>
-                    </div>
-                    {(report.summary_text ?? report.summary) && (
-                      <p className="mt-1 line-clamp-2 text-xs text-[#58727c] dark:text-[#94adb8]">
-                        {report.summary_text ?? report.summary}
-                      </p>
-                    )}
-                    <p className="mt-1 text-[11px] text-[#5a6f78] dark:text-[#5a6f78]">
-                      Generado: {formatDateTime(report.created_at)}
-                    </p>
-                  </div>
-
-                  <div className="flex shrink-0 flex-wrap gap-1.5">
-                    {(['json', 'md', 'csv'] as const).map((fmt) => {
-                      const busy = exportingKey === `${report.id}-${fmt}`
-                      return (
-                        <button
-                          key={fmt}
-                          type="button"
-                          disabled={exportingKey !== null}
-                          onClick={() => void handleExportReport(report.id, fmt)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-[#dce8eb] bg-[#f7fbfa] px-2.5 py-1.5 text-[11px] font-semibold uppercase text-[#29434e] transition hover:border-[#067069]/40 hover:bg-[#eff8f7] disabled:opacity-50 dark:border-[#233a47] dark:bg-[#13222b] dark:text-[#d7e6ea] dark:hover:bg-[#182b36]"
-                        >
-                          {busy ? (
-                            <LoaderCircle className="size-3 animate-spin" />
-                          ) : (
-                            <Download className="size-3" />
-                          )}
-                          {fmt}
-                        </button>
-                      )
-                    })}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </section>
-    </div>
-  )
-}
-
-function KpiCard({
-  label,
-  value,
-  icon,
-  tone = 'default',
-}: {
-  label: string
-  value: string
-  icon: React.ReactNode
-  tone?: 'default' | 'emerald' | 'sky' | 'rose' | 'teal' | 'amber'
-}) {
-  const valueColor =
-    tone === 'emerald'
-      ? 'text-emerald-700 dark:text-emerald-300'
-      : tone === 'sky'
-        ? 'text-fuchsia-700 dark:text-fuchsia-300'
-        : tone === 'rose'
-          ? 'text-rose-700 dark:text-rose-300'
-          : tone === 'teal'
-            ? 'text-[#067069] dark:text-[#2dd4bf]'
-            : tone === 'amber'
-              ? 'text-yellow-700 dark:text-yellow-300'
-              : 'text-[#163542] dark:text-[#e6f0f2]'
-
-  return (
-    <div className="rounded-2xl border border-[#e5edf0] bg-white p-4 shadow-[0_8px_24px_rgba(18,49,66,0.04)] dark:border-[#1e3340] dark:bg-[#101e26]">
-      <div className="flex items-center justify-between text-[#5a6f78] dark:text-[#94adb8]">
-        <span className="text-[11px] font-semibold uppercase tracking-[0.12em]">{label}</span>
-        {icon}
-      </div>
-      <p className={`mt-2 text-2xl font-bold tracking-tight ${valueColor}`}>{value}</p>
     </div>
   )
 }
