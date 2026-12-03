@@ -14,8 +14,8 @@ const navigation = [
 const capabilities = [
   {
     number: '01',
-    title: 'Control de acceso',
-    description: 'Administra personas, permisos y registros de entrada a los cuartos limpios.',
+    title: 'Control de acceso RFID y facial',
+    description: 'Administra personas, biometría periocular con cubrebocas, permisos y registros de entrada.',
     icon: ShieldCheck,
   },
   {

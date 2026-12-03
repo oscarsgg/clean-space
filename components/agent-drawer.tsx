@@ -22,10 +22,12 @@ import {
 import { userFacingClientError } from '@/lib/user-facing-errors.mjs'
 
 const QUICK_CHIPS = [
+  { label: '¿Cómo funciona CleanSpace?', prompt: 'Explícame cómo funciona el proyecto CleanSpace, su arquitectura y hardware' },
+  { label: 'Estado reconocimiento facial', prompt: '¿Cuál es el estado del reconocimiento facial y quién falta de registro?' },
+  { label: '¿Cómo funciona el facial?', prompt: '¿Cómo funciona el reconocimiento facial con YuNet, SFace y cubrebocas?' },
   { label: '¿Aforo actual en las salas?', prompt: '¿Cuál es el aforo actual de las salas limpias?' },
   { label: '¿Últimos rechazos de acceso?', prompt: '¿Cuáles fueron los últimos rechazos de acceso y por qué?' },
   { label: '¿Hay anomalías ambientales?', prompt: '¿Hay anomalías ambientales o lecturas fuera de rango?' },
-  { label: 'Resumen de alertas activas', prompt: 'Dame un resumen de las alertas activas actuales' },
   { label: 'Bloquear esclusa CL-01', prompt: 'Bloquear esclusa de SALA-A por seguridad', critical: true },
 ]
 
@@ -46,7 +48,7 @@ export function AgentConsole({
   const { mutate } = useSWRConfig()
   const { data: summaryData } = useSWR(
     rooms ? null : 'supervisor-summary',
-    api.supervisorSummary,
+    () => api.supervisorSummary(),
   )
   const {
     data: conversationsData,
@@ -240,7 +242,7 @@ export function AgentConsole({
               IA
             </div>
             <div className="rounded-2xl border border-[#dce8eb] bg-white px-3.5 py-2.5 text-xs leading-relaxed text-[#29434e] shadow-xs dark:border-[#1e3340] dark:bg-[#101e26] dark:text-[#e6f0f2]">
-              Soy el asistente operativo de CleanSpace. Consulta aforos, rechazos, anomalías ambientales o solicita comandos de esclusa con confirmación previa.
+              Soy el asistente operativo de CleanSpace. Pregúntame sobre el proyecto, reconocimiento facial (YuNet/SFace y cubrebocas), aforos, rechazos, telemetría o solicita comandos de esclusa con confirmación previa.
             </div>
           </div>
         ) : (
@@ -401,8 +403,6 @@ export function AgentDrawer({
   open: boolean
   onClose: () => void
 }) {
-  const [agentTab, setAgentTab] = useState<'local' | 'esp_claw'>('local')
-
   if (!open) return null
 
   return (
@@ -425,7 +425,7 @@ export function AgentDrawer({
             <div>
               <div className="flex items-center gap-1.5">
                 <h2 className="text-sm font-semibold text-[#163542] dark:text-[#e6f0f2]">
-                  {agentTab === 'local' ? 'Agente IA CleanSpace' : 'Agente ESP-Claw (Hardware)'}
+                  Agente IA CleanSpace
                 </h2>
                 <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
                   <Sparkles className="size-2.5" />
@@ -433,9 +433,7 @@ export function AgentDrawer({
                 </span>
               </div>
               <p className="text-xs text-[#5a6f78] dark:text-[#94adb8]">
-                {agentTab === 'local'
-                  ? 'Consultas operativas y comandos con confirmación'
-                  : 'Edge Agent en tiempo real en ESP32 (192.168.0.19)'}
+                Consultas del proyecto, reconocimiento facial y comandos con confirmación
               </p>
             </div>
           </div>
@@ -449,58 +447,8 @@ export function AgentDrawer({
           </button>
         </div>
 
-        {/* Selector de agente: Local vs ESP-Claw */}
-        <div className="mt-3 flex rounded-xl border border-[#dce8eb] bg-[#f4f7f6] p-1 dark:border-[#233a47] dark:bg-[#13222b]">
-          <button
-            type="button"
-            onClick={() => setAgentTab('local')}
-            className={`flex-1 rounded-lg py-1.5 text-xs font-semibold transition ${
-              agentTab === 'local'
-                ? 'bg-white text-[#067069] shadow-sm dark:bg-[#101e26] dark:text-[#2dd4bf]'
-                : 'text-[#5a6f78] hover:text-[#163542] dark:text-[#94adb8]'
-            }`}
-          >
-            Agente CleanSpace (Local)
-          </button>
-          <button
-            type="button"
-            onClick={() => setAgentTab('esp_claw')}
-            className={`flex-1 rounded-lg py-1.5 text-xs font-semibold transition ${
-              agentTab === 'esp_claw'
-                ? 'bg-white text-[#067069] shadow-sm dark:bg-[#101e26] dark:text-[#2dd4bf]'
-                : 'text-[#5a6f78] hover:text-[#163542] dark:text-[#94adb8]'
-            }`}
-          >
-            Agente ESP-Claw (192.168.0.19)
-          </button>
-        </div>
-
-        <div className="mt-3 flex min-h-0 flex-1 flex-col">
-          {agentTab === 'local' ? (
-            <AgentConsole />
-          ) : (
-            <div className="flex h-full flex-col gap-2">
-              <div className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300">
-                <span className="flex items-center gap-1.5 font-medium">
-                  <span className="size-2 rounded-full bg-emerald-500 animate-pulse" />
-                  Conectado a ESP-Claw WebIM: <code>http://192.168.0.19/#webim</code>
-                </span>
-                <a
-                  href="http://192.168.0.19/#webim"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="rounded-lg bg-emerald-600 px-2 py-1 text-[11px] font-semibold text-white transition hover:bg-emerald-700"
-                >
-                  Abrir directo ↗
-                </a>
-              </div>
-              <iframe
-                src="http://192.168.0.19/#webim"
-                title="ESP-Claw WebIM"
-                className="w-full flex-1 rounded-xl border border-[#dce8eb] bg-white shadow-inner dark:border-[#233a47] dark:bg-[#0d1820]"
-              />
-            </div>
-          )}
+        <div className="mt-4 flex min-h-0 flex-1 flex-col">
+          <AgentConsole />
         </div>
       </aside>
     </div>

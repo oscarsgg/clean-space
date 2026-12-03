@@ -44,6 +44,8 @@ def ensure_schema_updates(target_engine=engine):
                 conn.execute(text("ALTER TABLE access_events ADD COLUMN IF NOT EXISTS person_name VARCHAR(150)"))
                 conn.execute(text("ALTER TABLE access_events ADD COLUMN IF NOT EXISTS employee_id INTEGER"))
                 conn.execute(text("UPDATE access_events SET door_id = 'entrada-principal' WHERE door_id IS NULL"))
+            if inspector.has_table("employees"):
+                conn.execute(text("ALTER TABLE employees ADD COLUMN IF NOT EXISTS cleanroom_id INTEGER REFERENCES cleanrooms(id) ON DELETE SET NULL"))
 
             # Sync PostgreSQL sequences with max(id) to prevent duplicate key errors on insert
             for table in [
@@ -84,6 +86,10 @@ def ensure_schema_updates(target_engine=engine):
                     conn.execute(text("ALTER TABLE access_events ADD COLUMN person_name VARCHAR(150)"))
                 if "employee_id" not in ae_cols:
                     conn.execute(text("ALTER TABLE access_events ADD COLUMN employee_id INTEGER"))
+            if inspector.has_table("employees"):
+                emp_cols = {col["name"] for col in inspector.get_columns("employees")}
+                if "cleanroom_id" not in emp_cols:
+                    conn.execute(text("ALTER TABLE employees ADD COLUMN cleanroom_id INTEGER REFERENCES cleanrooms(id) ON DELETE SET NULL"))
 
     inspector = inspect(target_engine)
     if inspector.has_table("model_results") and inspector.has_table("analytics_runs"):

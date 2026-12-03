@@ -9,6 +9,7 @@ import { AdminParameterManagement } from '@/components/admin-parameter-managemen
 import { AccessPermissionManagement } from '@/components/access-management'
 import { AlertsManagement } from '@/components/alerts-management'
 import { DeviceManagement } from '@/components/device-management'
+import { FacialEnrollment } from '@/components/facial-enrollment'
 import { PeopleManagement } from '@/components/people-management'
 import { SupervisorDashboard } from '@/components/supervisor-dashboard'
 import { SupervisorMonitoring } from '@/components/supervisor-monitoring'
@@ -32,6 +33,7 @@ import {
   LogOut,
   Menu,
   Moon,
+  ScanFace,
   ShieldCheck,
   SlidersHorizontal,
   Sun,
@@ -46,6 +48,7 @@ const adminIconMap: Record<string, typeof LayoutDashboard> = {
   devices: TabletSmartphone,
   people: Users,
   permissions: ShieldCheck,
+  facial: ScanFace,
   parameters: SlidersHorizontal,
   analytics: Gauge,
 }
@@ -54,14 +57,30 @@ const adminSections = ADMIN_NAV_GROUPS.map((group) => ({
   items: group.items.map((item) => ({ ...item, icon: adminIconMap[item.icon] })),
 }))
 const adminItems = adminSections.flatMap((section) => section.items)
-const supervisorItems = [
-  { href: '/supervisor/dashboard', label: 'Resumen', icon: LayoutDashboard },
-  { href: '/supervisor/accesos', label: 'Accesos', icon: DoorOpen },
-  { href: '/supervisor/monitoreo', label: 'Monitoreo', icon: Activity },
-  { href: '/supervisor/monitoreo/historico', label: 'Histórico', icon: ClipboardList },
-  { href: '/supervisor/avisos', label: 'Avisos', icon: Bell },
-  { href: '/supervisor/analisis', label: 'Análisis', icon: Gauge },
+const supervisorSections = [
+  {
+    label: 'Inicio',
+    items: [{ href: '/supervisor/dashboard', label: 'Resumen', icon: LayoutDashboard }],
+  },
+  {
+    label: 'Control físico',
+    items: [
+      { href: '/supervisor/accesos', label: 'Accesos y esclusas', icon: DoorOpen },
+      { href: '/supervisor/personas', label: 'Personas y altas', icon: Users },
+      { href: '/supervisor/reconocimiento-facial', label: 'Reconocimiento facial', icon: ScanFace },
+    ],
+  },
+  {
+    label: 'Monitoreo y datos',
+    items: [
+      { href: '/supervisor/monitoreo', label: 'Monitoreo', icon: Activity },
+      { href: '/supervisor/monitoreo/historico', label: 'Histórico', icon: ClipboardList },
+      { href: '/supervisor/avisos', label: 'Avisos', icon: Bell },
+      { href: '/supervisor/analisis', label: 'Análisis', icon: Gauge },
+    ],
+  },
 ]
+const supervisorItems = supervisorSections.flatMap((section) => section.items)
 
 type PortalNavItem = { href: string; label: string; icon: typeof LayoutDashboard }
 
@@ -83,14 +102,13 @@ function PortalNavigation({ role, items, pathname, onNavigate }: {
     </Link>
   }
 
-  if (role === 'admin') return <nav aria-label="Navegación de administración" className="mt-7 flex flex-col gap-5">
-    {adminSections.map((section) => <div key={section.label}>
+  const sections = role === 'admin' ? adminSections : supervisorSections
+  return <nav aria-label={role === 'admin' ? 'Navegación de administración' : 'Navegación de supervisión'} className="mt-6 flex flex-col gap-5">
+    {sections.map((section) => <div key={section.label}>
       <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.17em] text-slate-400">{section.label}</p>
       <div className="flex flex-col gap-1">{section.items.map(renderItem)}</div>
     </div>)}
   </nav>
-
-  return <nav aria-label="Navegación de supervisión" className="mt-3 flex flex-col gap-1">{items.map(renderItem)}</nav>
 }
 
 const THEME_STORAGE_KEY = 'cleanspace_theme'
@@ -196,15 +214,48 @@ function Content({ path }: { path: string }) {
   if (path.startsWith('/admin/cuartos')) return <RoomManagement />
   if (path === '/admin/dispositivos/nuevo') return <LiveDeviceForm />
   if (path === '/admin/dispositivos') return <DeviceManagement />
-  if (path === '/admin/personas/nueva') return <LivePersonForm />
+  if (path === '/admin/personas/nueva') return <LivePersonForm portalRole="admin" />
+  if (path === '/supervisor/personas/nueva') return <LivePersonForm portalRole="supervisor" />
   if (path.startsWith('/admin/personas/') && path.endsWith('/permisos')) {
-    return <AccessPermissionManagement personId={Number(path.split('/')[3])} />
+    return <AccessPermissionManagement personId={Number(path.split('/')[3])} portalRole="admin" />
   }
-  if (path === '/admin/permisos') return <AccessPermissionManagement />
-  if (path === '/admin/personas') return <PeopleManagement />
+  if (path.startsWith('/supervisor/personas/') && path.endsWith('/permisos')) {
+    return <AccessPermissionManagement personId={Number(path.split('/')[3])} portalRole="supervisor" />
+  }
+  if (path === '/admin/permisos') return <AccessPermissionManagement portalRole="admin" />
+  if (path === '/admin/reconocimiento-facial') {
+    return (
+      <div className="space-y-6">
+        <header>
+          <p className="text-xs font-bold uppercase tracking-[0.16em] text-primary">Administración · Biometría y Visión</p>
+          <h1 className="mt-1 text-3xl font-semibold tracking-tight text-foreground">Reconocimiento facial</h1>
+          <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
+            Registra plantillas faciales y perioculares (con o sin cubrebocas) y realiza pruebas de verificación en vivo contra las esclusas.
+          </p>
+        </header>
+        <FacialEnrollment allowEnroll={true} portalRole="admin" />
+      </div>
+    )
+  }
+  if (path === '/supervisor/reconocimiento-facial') {
+    return (
+      <div className="space-y-6">
+        <header>
+          <p className="text-xs font-bold uppercase tracking-[0.16em] text-primary">Supervisión · Biometría de Cuarto Limpio</p>
+          <h1 className="mt-1 text-3xl font-semibold tracking-tight text-foreground">Reconocimiento facial</h1>
+          <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
+            Registra rostros para el personal de tus cuartos limpios asignados (con o sin cubrebocas) y valida identidad en vivo en las puertas.
+          </p>
+        </header>
+        <FacialEnrollment allowEnroll={true} initialTab="enroll" portalRole="supervisor" />
+      </div>
+    )
+  }
+  if (path === '/admin/personas') return <PeopleManagement portalRole="admin" />
+  if (path === '/supervisor/personas') return <PeopleManagement portalRole="supervisor" />
   if (path === '/admin/monitoreo/parametros') return <AdminParameterManagement />
   if (path === '/monitoreo/parametros') return <RoomManagement />
-  if (path === '/accesos' || path === '/supervisor/accesos') return <AccessZoneMonitor />
+  if (path === '/accesos' || path === '/supervisor/accesos') return <AccessZoneMonitor portalRole="supervisor" />
   if (path === '/supervisor/monitoreo') return <SupervisorMonitoring />
   if (path === '/monitoreo') {
     return (

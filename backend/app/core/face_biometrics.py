@@ -2,6 +2,7 @@ import json
 import logging
 import math
 import os
+import threading
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -25,12 +26,13 @@ class VisionPipeline:
                 f"Model files missing in {MODEL_DIR}. Expected face_detection_yunet.onnx and face_recognition_sface.onnx"
             )
 
+        self._lock = threading.Lock()
         # Default size, will be dynamically updated based on input frame size
         self.detector = cv2.FaceDetectorYN.create(
             YUNET_MODEL_PATH,
             "",
             (320, 320),
-            score_threshold=0.6,
+            score_threshold=0.55,
             nms_threshold=0.3,
             top_k=5000,
         )
@@ -73,17 +75,30 @@ class VisionPipeline:
 
         return img, False, l_mean
 
+    def detect_faces_with_frame(
+        self, img: np.ndarray
+    ) -> Tuple[Optional[np.ndarray], bool, float, np.ndarray]:
+        """
+        Applies low-light enhancement if needed, sets detector input size,
+        and detects faces with 5 key landmarks. Returns (faces, low_light_active, l_mean, processed_img).
+        """
+        if img is None or img.size == 0:
+            raise ValueError("La imagen enviada está vacía")
+        h, w = img.shape[:2]
+        processed_img, low_light_active, l_mean = self.enhance_low_light(img)
+
+        with self._lock:
+            self.detector.setInputSize((w, h))
+            _, faces = self.detector.detect(processed_img)
+
+        return faces, low_light_active, l_mean, processed_img
+
     def detect_faces(self, img: np.ndarray) -> Tuple[Optional[np.ndarray], bool, float]:
         """
         Applies low-light enhancement if needed, sets detector input size,
         and detects faces with 5 key landmarks.
         """
-        h, w = img.shape[:2]
-        processed_img, low_light_active, l_mean = self.enhance_low_light(img)
-
-        self.detector.setInputSize((w, h))
-        _, faces = self.detector.detect(processed_img)
-
+        faces, low_light_active, l_mean, _ = self.detect_faces_with_frame(img)
         return faces, low_light_active, l_mean
 
     @staticmethod
@@ -148,25 +163,26 @@ class VisionPipeline:
             - landmarks: dict of eye, nose, mouth positions
             - confidence: detection confidence
         """
-        # Align crop to standard 112x112
-        aligned_face = self.recognizer.alignCrop(img, face)
+        # Align crop to standard 112x112 and extract embeddings under lock
+        with self._lock:
+            aligned_face = self.recognizer.alignCrop(img, face)
 
-        # Full face feature
-        full_feature = self.recognizer.feature(aligned_face)
-        full_vector = full_feature[0].tolist()
+            # Full face feature
+            full_feature = self.recognizer.feature(aligned_face)
+            full_vector = full_feature[0].tolist()
+
+            # Periocular region extraction:
+            # In a 112x112 aligned face, the eyes are standardized at y ~ 40-45.
+            # Eyebrows are at y ~ 20-35. The nose bridge starts at y ~ 50.
+            # We crop the eye strip [y: 15 to 65, x: 10 to 102], completely above surgical/cleanroom masks.
+            periocular_strip = aligned_face[15:65, 10:102]
+            # Resize back to 112x112 for the recognizer feature extractor
+            periocular_resized = cv2.resize(periocular_strip, (112, 112), interpolation=cv2.INTER_CUBIC)
+            periocular_feature = self.recognizer.feature(periocular_resized)
+            periocular_vector = periocular_feature[0].tolist()
 
         # Check for cleanroom mask
         masked = self.is_face_masked(aligned_face)
-
-        # Periocular region extraction:
-        # In a 112x112 aligned face, the eyes are standardized at y ~ 40-45.
-        # Eyebrows are at y ~ 20-35. The nose bridge starts at y ~ 50.
-        # We crop the eye strip [y: 15 to 65, x: 10 to 102], completely above surgical/cleanroom masks.
-        periocular_strip = aligned_face[15:65, 10:102]
-        # Resize back to 112x112 for the recognizer feature extractor
-        periocular_resized = cv2.resize(periocular_strip, (112, 112), interpolation=cv2.INTER_CUBIC)
-        periocular_feature = self.recognizer.feature(periocular_resized)
-        periocular_vector = periocular_feature[0].tolist()
 
         landmarks = {
             "right_eye": (float(face[4]), float(face[5])),

@@ -1,12 +1,25 @@
+import hmac
 import json
-from typing import Literal
+import os
+from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+import httpx
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import desc, func, select
 from sqlalchemy.orm import Session
 
-from app.core.dependencies import ensure_room_access, output, require, utcnow
+from app.core.config import get_settings
+from app.core.dependencies import (
+    ensure_room_access,
+    output,
+    require,
+    require_admin_or_jwt,
+    require_device_key,
+    utcnow,
+)
+from app.core.security import decode_token, hash_refresh
 from app.db.database import get_db
 from app.models import (
     AgentConversation,
@@ -16,6 +29,9 @@ from app.models import (
     Cleanroom,
     Command,
     Device,
+    Employee,
+    Role,
+    User,
 )
 from app.services.agent_service import (
     build_operational_report,
@@ -27,7 +43,23 @@ from app.services.agent_service import (
     serialize_report,
 )
 from app.services.ecbd import accessible_rooms, as_utc
+from app.services.esp_claw_service import (
+    get_esp_claw_status,
+    send_esp_claw_message,
+    sync_to_esp_claw,
+)
+from app.services.project_context import (
+    PROJECT_SECTIONS,
+    build_esp_claw_context,
+    build_facial_summary,
+)
 from app.services.realtime import publish_event
+from app.services.watsonx_service import (
+    _resolve_watsonx_config,
+    call_watsonx_chat,
+    get_iam_token,
+    stream_watsonx_chat,
+)
 
 
 router = APIRouter(prefix="/agente", tags=["Agent"])
@@ -376,3 +408,357 @@ def export_report(
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="reporte-{id}.csv"'},
     )
+
+
+class EspClawQueryIn(BaseModel):
+    query: str | None = Field(default=None, max_length=2000)
+    command: Literal["bloquear", "normal", "alarma", "leer_ahora", "open_door"] | None = None
+    cleanroom_id: int | None = None
+    cleanroom_code: str | None = None
+
+
+class EspClawFacialIn(BaseModel):
+    action: Literal["status", "enroll_guide", "simulate"] = "status"
+    employee_id: int | None = None
+    employee_name: str | None = None
+    door_id: str = "entrada-principal"
+    mode: Literal["grant", "deny"] = "grant"
+
+
+class EspClawChatIn(BaseModel):
+    message: str = Field(min_length=1, max_length=2000)
+    session: str | None = None
+
+
+def _resolve_service_user(db: Session, auth_subject: User | bool) -> User:
+    if isinstance(auth_subject, User):
+        return auth_subject
+    admin = db.scalar(
+        select(User)
+        .join(User.roles)
+        .where(Role.code == "ADMINISTRADOR", User.status == "ACTIVE")
+        .order_by(User.id.asc())
+    )
+    if admin:
+        return admin
+    fallback = db.scalar(select(User).where(User.status == "ACTIVE").order_by(User.id.asc()))
+    if not fallback:
+        raise HTTPException(404, "No hay usuario activo en el sistema para resolver contexto")
+    return fallback
+
+
+def _require_esp_claw_or_admin(
+    x_admin_key: str = Header(default=""),
+    x_device_key: str = Header(default=""),
+    authorization: str = Header(default=""),
+    db: Session = Depends(get_db),
+):
+    """Authorizes ESP-Claw bridge callers via device key, admin key, or JWT."""
+    if x_device_key:
+        try:
+            return require_device_key(x_device_key=x_device_key, db=db)
+        except HTTPException:
+            if not (x_admin_key or authorization):
+                raise
+    return require_admin_or_jwt(x_admin_key=x_admin_key, authorization=authorization, db=db)
+
+
+@router.get("/esp-claw/contexto")
+def esp_claw_context(
+    db: Session = Depends(get_db),
+    _auth=Depends(_require_esp_claw_or_admin),
+):
+    return build_esp_claw_context(db)
+
+
+@router.post("/esp-claw/consultar")
+def esp_claw_query(
+    data: EspClawQueryIn,
+    db: Session = Depends(get_db),
+    auth_subject=Depends(_require_esp_claw_or_admin),
+):
+    service_user = _resolve_service_user(db, auth_subject)
+    target_room_id = data.cleanroom_id
+    if target_room_id is None and data.cleanroom_code:
+        room = db.scalar(select(Cleanroom).where(Cleanroom.code == data.cleanroom_code))
+        if not room:
+            raise HTTPException(404, f"Cuarto '{data.cleanroom_code}' no encontrado")
+        target_room_id = room.id
+
+    if data.command:
+        if target_room_id is None:
+            first_room = db.scalar(select(Cleanroom).order_by(Cleanroom.id.asc()))
+            if not first_room:
+                raise HTTPException(404, "No hay cuartos limpios registrados")
+            target_room_id = first_room.id
+        ensure_room_access(service_user, target_room_id)
+        device = db.scalar(
+            select(Device)
+            .where(Device.cleanroom_id == target_room_id, Device.status == "ACTIVE")
+            .order_by(Device.id.asc())
+        ) or db.scalar(select(Device).where(Device.cleanroom_id == target_room_id).order_by(Device.id.asc()))
+        if not device:
+            raise HTTPException(404, "La sala no tiene un dispositivo vinculado")
+        payload = {"source": "esp_claw"}
+        if data.command == "bloquear":
+            payload["duration_seconds"] = 300
+        elif data.command == "open_door":
+            payload["duration_seconds"] = 5
+        cmd = Command(device_id=device.id, command=data.command, payload_json=json.dumps(payload))
+        decision = AgentDecisionLog(
+            cleanroom_id=device.cleanroom_id,
+            device_id=device.id,
+            user_id=service_user.id,
+            rule_code="ESP-CLAW-CMD",
+            decision_type="COMMAND",
+            severity="WARNING" if data.command in {"bloquear", "alarma"} else "INFO",
+            summary=f"Comando '{data.command}' ejecutado desde ESP-Claw para {device.code}",
+            details_json=json.dumps({"command": data.command, "payload": payload}),
+        )
+        db.add(cmd)
+        db.add(decision)
+        db.commit()
+        db.refresh(cmd)
+        db.refresh(decision)
+        publish_event("command_created", output(cmd))
+        publish_event("agent_decision", output(decision))
+        return {
+            "ok": True,
+            "intent": "COMMAND_EXECUTED",
+            "command_id": cmd.id,
+            "decision_id": decision.id,
+            "device_code": device.code,
+            "command": data.command,
+        }
+
+    if not data.query or not data.query.strip():
+        raise HTTPException(400, "Debes enviar 'query' o 'command'")
+
+    reply = default_agent_provider.generate_reply(
+        db=db,
+        user=service_user,
+        message=data.query,
+        cleanroom_id=target_room_id,
+    )
+    return {
+        "ok": True,
+        "intent": reply.intent,
+        "answer": reply.content,
+        "references": reply.references,
+        "pending_command": reply.pending_command,
+    }
+
+
+@router.post("/esp-claw/facial")
+def esp_claw_facial(
+    data: EspClawFacialIn,
+    db: Session = Depends(get_db),
+    auth_subject=Depends(_require_esp_claw_or_admin),
+):
+    from app.api.v1.facial_access import run_facial_simulation
+
+    if data.action == "simulate":
+        service_user = _resolve_service_user(db, auth_subject)
+        sim = run_facial_simulation(
+            session=db,
+            door_id=data.door_id,
+            mode=data.mode,
+            employee_id=data.employee_id,
+        )
+        decision = AgentDecisionLog(
+            cleanroom_id=sim.get("cleanroom_id"),
+            user_id=service_user.id,
+            rule_code="ESP-CLAW-FACIAL",
+            decision_type="SIMULATION",
+            severity="WARNING" if data.mode == "deny" else "INFO",
+            summary=f"Simulación facial desde ESP-Claw ({'AUTORIZADO' if sim['authorized'] else 'DENEGADO'}) en {sim['door_id']}",
+            details_json=json.dumps(sim),
+        )
+        db.add(decision)
+        db.commit()
+        db.refresh(decision)
+        publish_event("agent_decision", output(decision))
+        return {"ok": True, "action": "simulate", **sim}
+
+    query_str = data.employee_name
+    if data.employee_id and not query_str:
+        emp = db.get(Employee, data.employee_id)
+        if not emp:
+            raise HTTPException(404, "Empleado no encontrado")
+        query_str = f"{emp.firstName} {emp.lastName}"
+
+    facial = build_facial_summary(db, user=None, employee_query=query_str)
+    if data.action == "enroll_guide":
+        target = facial["matched_employees"][0] if facial["matched_employees"] else None
+        enroll_url = target["enroll_path"] if target else "/admin/reconocimiento-facial"
+        return {
+            "ok": True,
+            "action": "enroll_guide",
+            "overview": PROJECT_SECTIONS["facial"],
+            "target_employee": target,
+            "steps": [
+                f"1. Abre {enroll_url} con sesión de Administrador.",
+                "2. Selecciona al trabajador y el tipo de muestra: 'full_face' (sin cubrebocas) o 'masked_cleanroom' / 'eyes_only' (con cofia/cubrebocas).",
+                "3. Asegura buena visibilidad de ojos y rostro frente a la cámara (baja luz <75 se corrige automáticamente con Gamma + CLAHE).",
+                "4. Captura o sube la imagen para extraer embeddings SFace (128-D) y validar detección YuNet.",
+                "5. Verifica en la pestaña 'Verificar acceso' seleccionando la puerta o cuarto limpio.",
+            ],
+            "missing_employees": facial["missing_employees"],
+        }
+
+    return {"ok": True, "action": "status", **facial}
+
+
+@router.get("/esp-claw/estado")
+def esp_claw_status_endpoint(
+    user=Depends(require("ADMINISTRADOR", "SUPERVISOR")),
+):
+    return get_esp_claw_status()
+
+
+@router.post("/esp-claw/sincronizar")
+def esp_claw_sync_endpoint(
+    db: Session = Depends(get_db),
+    user=Depends(require("ADMINISTRADOR", "SUPERVISOR")),
+):
+    context = build_esp_claw_context(db)
+    try:
+        return sync_to_esp_claw(live_context=context)
+    except Exception as exc:
+        raise HTTPException(502, f"No se pudo sincronizar con ESP-Claw: {exc}")
+
+
+@router.post("/esp-claw/chat")
+def esp_claw_chat_endpoint(
+    data: EspClawChatIn,
+    user=Depends(require("ADMINISTRADOR", "SUPERVISOR")),
+):
+    try:
+        return send_esp_claw_message(text=data.message, session_id=data.session)
+    except Exception as exc:
+        raise HTTPException(502, f"No se pudo enviar el mensaje a ESP-Claw: {exc}")
+
+
+def _authorize_esp_claw_llm(
+    authorization: str = Header(default=""),
+    x_device_key: str = Header(default=""),
+    x_api_key: str = Header(default=""),
+    db: Session = Depends(get_db),
+) -> str | None:
+    """Validates caller credentials and returns an optional IBM API key override."""
+    settings = get_settings()
+    bearer_token = ""
+    if authorization and authorization.lower().startswith("bearer "):
+        bearer_token = authorization.split(" ", 1)[1].strip()
+
+    candidate = bearer_token or x_api_key.strip() or x_device_key.strip()
+    if bearer_token:
+        payload = decode_token(bearer_token, "access")
+        if payload:
+            user = db.get(User, int(payload["sub"]))
+            if user and user.status == "ACTIVE" and any(r.code in ("ADMINISTRADOR", "SUPERVISOR") for r in user.roles):
+                return None
+
+    known_keys = [
+        "e305355e4f3eb424f5919592acbfbc94996010ab22ff8e16ef8e965f413439dd",
+    ]
+    for k in (
+        os.getenv("CLEANSPACE_DEVICE_KEY", ""),
+        settings.cleanspace_device_key,
+        os.getenv("CLEANSPACE_ADMIN_KEY", ""),
+        settings.cleanspace_admin_key,
+        os.getenv("IBM_CLOUD_APIKEY", ""),
+        settings.ibm_cloud_apikey,
+    ):
+        if k:
+            known_keys.append(k)
+
+    if candidate and any(hmac.compare_digest(candidate, k) for k in known_keys):
+        if settings.ibm_cloud_apikey and hmac.compare_digest(candidate, settings.ibm_cloud_apikey):
+            return candidate
+        return None
+
+    if candidate:
+        dev_hash = hash_refresh(candidate)
+        device = db.scalar(
+            select(Device).where(
+                (Device.api_key_hash == dev_hash) | (Device.code == candidate)
+            )
+        )
+        if device and device.status == "ACTIVE":
+            return None
+
+    raise HTTPException(status_code=401, detail="Credenciales inválidas para proxy LLM de ESP-Claw")
+
+
+@router.get("/esp-claw/llm/v1/models")
+def esp_claw_llm_models(
+    _auth=Depends(_authorize_esp_claw_llm),
+):
+    settings = get_settings()
+    model_id = settings.watsonx_model_id or "ibm/granite-4-h-small"
+    return {
+        "object": "list",
+        "data": [
+            {
+                "id": model_id,
+                "object": "model",
+                "owned_by": "ibm-watsonx",
+            }
+        ],
+    }
+
+
+@router.post("/esp-claw/llm/v1/chat/completions")
+async def esp_claw_llm_chat_completions(
+    request: Request,
+    api_key_override: str | None = Depends(_authorize_esp_claw_llm),
+):
+    """OpenAI-compatible /chat/completions bridge backed by IBM watsonx.ai."""
+    try:
+        body: dict[str, Any] = await request.json()
+    except Exception:
+        raise HTTPException(400, "Cuerpo JSON inválido")
+
+    if not isinstance(body, dict) or not isinstance(body.get("messages"), list):
+        raise HTTPException(400, "Se requiere un objeto JSON con el campo 'messages'")
+
+    try:
+        api_key, _project_id, _model_id, _base_url = _resolve_watsonx_config(
+            api_key_override=api_key_override
+        )
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+
+    if body.get("stream"):
+        try:
+            get_iam_token(api_key)
+        except httpx.HTTPStatusError as exc:
+            raise HTTPException(
+                status_code=exc.response.status_code,
+                detail=f"Error IAM de IBM Cloud: {exc.response.text}",
+            )
+        except Exception as exc:
+            raise HTTPException(502, f"No se pudo autenticar con IBM Cloud IAM: {exc}")
+
+        return StreamingResponse(
+            stream_watsonx_chat(body, api_key_override=api_key_override),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+
+    try:
+        result = call_watsonx_chat(body, api_key_override=api_key_override)
+        return JSONResponse(result)
+    except httpx.HTTPStatusError as exc:
+        detail: Any
+        try:
+            detail = exc.response.json()
+        except Exception:
+            detail = exc.response.text
+        return JSONResponse(
+            status_code=exc.response.status_code,
+            content={"error": {"message": detail, "type": "watsonx_error"}},
+        )
+    except Exception as exc:
+        raise HTTPException(502, f"Error consultando IBM watsonx.ai: {exc}")

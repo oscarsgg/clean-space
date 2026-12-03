@@ -270,17 +270,13 @@ def access_patterns(
     return compute_access_patterns(db, user, cleanroom_id, start, end)
 
 
-@router.get("/dashboard/admin/summary")
-def summary(
-    cleanroom_id: int | None = None,
-    start_at: datetime | None = None,
-    end_at: datetime | None = None,
-    db: Session = Depends(get_db),
-    user=Depends(require("ADMINISTRADOR")),
-):
-    start, end = dashboard_period(start_at, end_at)
-    if cleanroom_id is not None and not db.get(Cleanroom, cleanroom_id):
-        raise HTTPException(404, "Cuarto no encontrado")
+def _build_dashboard_summary(
+    db: Session,
+    user: User,
+    cleanroom_id: int | None,
+    start: datetime,
+    end: datetime,
+) -> dict:
     detail = get_supervisor_summary(db, user, cleanroom_id, start, end)
     room_ids = [room["id"] for room in detail["rooms"]]
     device_scope = Device.cleanroom_id.in_(room_ids) if room_ids else False
@@ -372,6 +368,35 @@ def summary(
         ],
         "period": {"start_at": start.isoformat(), "end_at": end.isoformat()},
     }
+
+
+@router.get("/dashboard/admin/summary")
+def summary(
+    cleanroom_id: int | None = None,
+    start_at: datetime | None = None,
+    end_at: datetime | None = None,
+    db: Session = Depends(get_db),
+    user=Depends(require("ADMINISTRADOR")),
+):
+    start, end = dashboard_period(start_at, end_at)
+    if cleanroom_id is not None and not db.get(Cleanroom, cleanroom_id):
+        raise HTTPException(404, "Cuarto no encontrado")
+    return _build_dashboard_summary(db, user, cleanroom_id, start, end)
+
+
+@router.get("/dashboard/supervisor/cuartos/{cleanroom_id}/summary")
+def supervisor_room_summary(
+    cleanroom_id: int,
+    start_at: datetime | None = None,
+    end_at: datetime | None = None,
+    db: Session = Depends(get_db),
+    user=Depends(require("ADMINISTRADOR", "SUPERVISOR")),
+):
+    if not db.get(Cleanroom, cleanroom_id):
+        raise HTTPException(404, "Cuarto no encontrado")
+    ensure_room_access(user, cleanroom_id)
+    start, end = dashboard_period(start_at, end_at)
+    return _build_dashboard_summary(db, user, cleanroom_id, start, end)
 
 
 @router.get("/dashboard/supervisor/summary")

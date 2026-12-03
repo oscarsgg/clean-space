@@ -134,7 +134,9 @@ function playSecurityBeep() {
 const ROOMS_PER_PAGE = 6
 const ACCESS_EVENTS_PER_PAGE = 20
 
-export function AccessZoneMonitor() {
+export function AccessZoneMonitor({ portalRole = 'supervisor' }: { portalRole?: 'admin' | 'supervisor' } = {}) {
+  const peopleHref = portalRole === 'admin' ? '/admin/personas' : '/supervisor/personas'
+  const facialHref = portalRole === 'admin' ? '/admin/reconocimiento-facial' : '/supervisor/reconocimiento-facial'
   // SWR polling ensures live sync even if SSE reconnects
   const {
     data: summary,
@@ -627,7 +629,7 @@ export function AccessZoneMonitor() {
             <div className="mt-5 flex flex-wrap items-center justify-end gap-2.5">
               {securityAlert.uid && securityAlert.uid !== 'ALERTA' && !securityAlert.uid.startsWith('FACE-') && (
                 <Link
-                  href="/admin/personas"
+                  href={peopleHref}
                   onClick={() => setSecurityAlert(null)}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-[#067069] bg-[#067069]/10 px-3.5 py-2 text-xs font-semibold text-[#067069] transition hover:bg-[#067069]/20 dark:border-[#2dd4bf] dark:text-[#2dd4bf]"
                 >
@@ -700,6 +702,20 @@ export function AccessZoneMonitor() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          <Link
+            href={peopleHref}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#dce8eb] bg-white px-3.5 py-2 text-xs font-semibold text-[#29434e] transition hover:bg-[#f4f9f8] dark:border-[#233a47] dark:bg-[#101e26] dark:text-[#e6f0f2]"
+          >
+            <UserPlus className="size-3.5 text-[#067069] dark:text-[#2dd4bf]" />
+            Personas y altas
+          </Link>
+          <Link
+            href={facialHref}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#067069] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#055a55]"
+          >
+            <ScanFace className="size-3.5" />
+            Reconocimiento facial en vivo
+          </Link>
           <button
             type="button"
             onClick={() => setSoundEnabled((prev) => !prev)}

@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import Link from 'next/link'
 import useSWR from 'swr'
 import { CalendarClock, ChevronLeft, ChevronRight, Cpu, CreditCard, DoorOpen, Key, LoaderCircle, Radio, RefreshCw, Search, ShieldCheck, Trash2, UserRound } from 'lucide-react'
@@ -52,7 +52,14 @@ function displayDate(value: string | null) {
   return Number.isNaN(date.getTime()) ? 'Fecha inválida' : date.toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' })
 }
 
-export function AccessPermissionManagement({ personId }: { personId?: number }) {
+export function AccessPermissionManagement({
+  personId,
+  portalRole = 'admin',
+}: {
+  personId?: number
+  portalRole?: 'admin' | 'supervisor'
+}) {
+  const peopleHref = portalRole === 'supervisor' ? '/supervisor/personas' : '/admin/personas'
   const { data: peopleData, error: peopleError, isLoading: peopleLoading, mutate: mutatePeople } = useSWR('permission-people', () => api.people('?page=1&size=100'))
   const { data: roomsData, error: roomsError, isLoading: roomsLoading, mutate: mutateRooms } = useSWR<ApiRoom[]>('permission-rooms', api.rooms)
   const { data: permissionData, error: permissionError, isLoading: permissionsLoading, mutate: mutatePermissions } = useSWR('access-permissions', api.permissions)
@@ -74,13 +81,20 @@ export function AccessPermissionManagement({ personId }: { personId?: number }) 
   // IoT Door Permission Form State
   const [rfidUidInput, setRfidUidInput] = useState('')
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>('')
-  const [selectedDoorId, setSelectedDoorId] = useState('entrada-principal')
+  const [selectedDoorId, setSelectedDoorId] = useState('')
 
   const people = recordsFrom(peopleData) as unknown as ApiPerson[]
   const rooms = Array.isArray(roomsData) ? roomsData : []
   const permissions = recordsFrom(permissionData) as unknown as Permission[]
   const doorPermissions = Array.isArray(doorPermsData) ? doorPermsData : []
   const employees = Array.isArray(employeesData) ? employeesData : []
+
+  useEffect(() => {
+    if (!selectedDoorId && rooms.length > 0) {
+      const firstRoom = rooms[0]
+      setSelectedDoorId(firstRoom.id === 1 ? 'entrada-principal' : firstRoom.code)
+    }
+  }, [rooms, selectedDoorId])
   const statusCode = (permission: Permission) => !permission.enabled ? 'INACTIVE' : permission.valid_until && new Date(permission.valid_until) <= new Date() ? 'EXPIRED' : permission.valid_from && new Date(permission.valid_from) > new Date() ? 'SCHEDULED' : 'ACTIVE'
   const visiblePermissions = permissions.filter((permission) => {
     if (personId && permission.user_id !== personId) return false
@@ -226,7 +240,7 @@ export function AccessPermissionManagement({ personId }: { personId?: number }) 
   }
 
   return <div className="flex min-w-0 flex-col gap-6">
-    <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end"><div className="min-w-0"><p className="text-xs font-bold uppercase tracking-[0.16em] text-primary">Administración · control de acceso</p><h1 className="mt-1 text-3xl font-semibold tracking-[-0.035em] text-foreground sm:text-[2.15rem]">Permisos por cuarto</h1><p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">Asigna a cada persona acceso a un cuarto y define cuándo estará vigente.</p>{personId && <p className="mt-2 inline-flex items-center gap-2 rounded-full bg-accent px-3 py-1.5 text-sm font-medium text-accent-foreground"><UserRound className="size-4" />{selectedPerson?.full_name || selectedPerson?.name || `Persona #${personId}`}</p>}</div>{personId && <Link href="/admin/personas" className="inline-flex min-h-10 w-fit items-center rounded-xl border border-border bg-card px-3.5 text-sm font-semibold text-foreground transition hover:bg-muted">Volver al directorio</Link>}</header>
+    <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end"><div className="min-w-0"><p className="text-xs font-bold uppercase tracking-[0.16em] text-primary">{portalRole === 'supervisor' ? 'Supervisión · control de acceso' : 'Administración · control de acceso'}</p><h1 className="mt-1 text-3xl font-semibold tracking-[-0.035em] text-foreground sm:text-[2.15rem]">Permisos por cuarto</h1><p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">Asigna a cada persona acceso a un cuarto y define cuándo estará vigente.</p>{personId && <p className="mt-2 inline-flex items-center gap-2 rounded-full bg-accent px-3 py-1.5 text-sm font-medium text-accent-foreground"><UserRound className="size-4" />{selectedPerson?.full_name || selectedPerson?.name || `Persona #${personId}`}</p>}</div>{personId && <Link href={peopleHref} className="inline-flex min-h-10 w-fit items-center rounded-xl border border-border bg-card px-3.5 text-sm font-semibold text-foreground transition hover:bg-muted">Volver al directorio</Link>}</header>
 
     {errorMessage && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-200">{errorMessage}</div>}
     {successMessage && <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200">{successMessage}</div>}
@@ -365,7 +379,7 @@ export function AccessPermissionManagement({ personId }: { personId?: number }) 
                 </div>
 
                 <div className="flex items-center gap-2">
-                  <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${dp.is_active ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300' : 'bg-slate-100 text-slate-600'}`}>
+                  <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${dp.is_active ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'}`}>
                     {dp.is_active ? 'Activa' : 'Inactiva'}
                   </span>
                   <button
@@ -385,7 +399,7 @@ export function AccessPermissionManagement({ personId }: { personId?: number }) 
       </div>
     </section>
 
-    {!personId && <FacialEnrollment />}
+    {!personId && <FacialEnrollment portalRole={portalRole} />}
 
     <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-[var(--admin-panel-shadow)]">
       <div className="flex items-start gap-3 border-b border-border bg-muted/40 px-5 py-4 sm:px-6"><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent text-accent-foreground"><ShieldCheck className="size-5" /></span><div><p className="text-xs font-bold uppercase tracking-[0.13em] text-primary">Nueva asignación</p><h2 className="mt-0.5 text-lg font-semibold tracking-tight text-card-foreground">Conceder acceso a un cuarto</h2><p className="mt-1 text-sm text-muted-foreground">Las fechas son opcionales. Si las dejas vacías, el permiso no tendrá límite de vigencia.</p></div></div>

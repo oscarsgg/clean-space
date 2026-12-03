@@ -20,6 +20,12 @@ class Settings(BaseSettings):
     cookie_domain: str | None = None
     initial_admin_email: str = "admin@cleanspace.com"
     initial_admin_password: str
+    esp_claw_base_url: str = ""
+    cleanspace_lan_base_url: str = ""
+    ibm_cloud_apikey: str = ""
+    watsonx_project_id: str = ""
+    watsonx_model_id: str = "ibm/granite-4-h-small"
+    watsonx_url: str = "https://us-south.ml.cloud.ibm.com"
     model_config = SettingsConfigDict(env_file=".env", case_sensitive=False, extra="ignore")
 
     @field_validator("cors_origins", mode="before")

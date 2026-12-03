@@ -86,7 +86,23 @@ def user_out(user):
         "full_name": user.full_name,
         "status": user.status,
         "roles": [role.code for role in user.roles],
+        "assigned_cleanroom_ids": [room.id for room in user.assigned_cleanrooms],
     }
+
+
+def optional_current_user(
+    request: Request,
+    token: str | None = Depends(oauth2),
+    db: Session = Depends(get_db),
+):
+    token = token or request.cookies.get("cleanspace_route_session")
+    if not token:
+        return None
+    payload = decode_token(token, "access")
+    user = db.get(User, int(payload["sub"])) if payload else None
+    if not user or user.status != "ACTIVE":
+        return None
+    return user
 
 
 def current_user(

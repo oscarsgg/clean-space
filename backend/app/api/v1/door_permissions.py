@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
-from app.core.dependencies import require_admin_or_jwt
+from app.core.dependencies import accessible_room_ids, optional_current_user, require_admin_or_jwt
 from app.core.rfid import normalize_rfid_uid
 from app.db.database import get_db
 from app.models import DoorPermission, Employee, RfidTag
@@ -24,6 +24,7 @@ router = APIRouter(
 def create_permission(
     permission_data: DoorPermissionCreate,
     session: Session = Depends(get_db),
+    user=Depends(optional_current_user),
 ):
     uid = normalize_rfid_uid(permission_data.rfid_uid)
     if not uid:
@@ -36,6 +37,10 @@ def create_permission(
         employee = session.get(Employee, permission_data.employee_id)
         if employee is None:
             raise HTTPException(status_code=404, detail="Empleado no encontrado")
+        if user is not None and "ADMINISTRADOR" not in {r.code for r in user.roles}:
+            room_ids = set(accessible_room_ids(user) or [])
+            if employee.cleanroom_id not in room_ids:
+                raise HTTPException(status_code=403, detail="No tienes acceso a este trabajador")
         if tag is None:
             tag = RfidTag(uid=uid, employee_id=permission_data.employee_id, isActive=True)
             session.add(tag)
@@ -48,6 +53,10 @@ def create_permission(
         raise HTTPException(status_code=404, detail="Tag RFID no encontrado")
     elif tag.employee_id is not None:
         employee = session.get(Employee, tag.employee_id)
+        if user is not None and "ADMINISTRADOR" not in {r.code for r in user.roles}:
+            room_ids = set(accessible_room_ids(user) or [])
+            if employee and employee.cleanroom_id not in room_ids:
+                raise HTTPException(status_code=403, detail="No tienes acceso a este trabajador")
 
     existing = session.scalar(
         select(DoorPermission).where(
@@ -90,7 +99,11 @@ def create_permission(
 
 
 @router.get("/", response_model=list[DoorPermissionRead])
-def get_permissions(door_id: str | None = None, session: Session = Depends(get_db)):
+def get_permissions(
+    door_id: str | None = None,
+    session: Session = Depends(get_db),
+    user=Depends(optional_current_user),
+):
     statement = (
         select(DoorPermission, RfidTag, Employee)
         .outerjoin(RfidTag, RfidTag.uid == DoorPermission.rfid_uid)
@@ -98,6 +111,11 @@ def get_permissions(door_id: str | None = None, session: Session = Depends(get_d
     )
     if door_id is not None:
         statement = statement.where(DoorPermission.door_id == door_id)
+    if user is not None and "ADMINISTRADOR" not in {r.code for r in user.roles}:
+        room_ids = accessible_room_ids(user) or []
+        if not room_ids:
+            return []
+        statement = statement.where(Employee.cleanroom_id.in_(room_ids))
 
     rows = session.execute(statement.order_by(desc(DoorPermission.id))).all()
     results = []
@@ -117,15 +135,27 @@ def get_permissions(door_id: str | None = None, session: Session = Depends(get_d
     return results
 
 
+def _ensure_permission_scope(session: Session, user, permission: DoorPermission) -> None:
+    if user is None or "ADMINISTRADOR" in {r.code for r in user.roles}:
+        return
+    room_ids = set(accessible_room_ids(user) or [])
+    tag = session.get(RfidTag, permission.rfid_uid)
+    employee = session.get(Employee, tag.employee_id) if tag and tag.employee_id is not None else None
+    if employee is None or employee.cleanroom_id not in room_ids:
+        raise HTTPException(status_code=403, detail="No tienes acceso a este permiso de puerta")
+
+
 @router.patch("/{permission_id}", response_model=DoorPermissionRead)
 def update_permission(
     permission_id: int,
     permission_data: DoorPermissionUpdate,
     session: Session = Depends(get_db),
+    user=Depends(optional_current_user),
 ):
     permission = session.get(DoorPermission, permission_id)
     if permission is None:
         raise HTTPException(status_code=404, detail="Permiso no encontrado")
+    _ensure_permission_scope(session, user, permission)
     if permission_data.is_active is not None:
         permission.is_active = permission_data.is_active
     session.commit()
@@ -134,9 +164,14 @@ def update_permission(
 
 
 @router.delete("/{permission_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_permission(permission_id: int, session: Session = Depends(get_db)):
+def delete_permission(
+    permission_id: int,
+    session: Session = Depends(get_db),
+    user=Depends(optional_current_user),
+):
     permission = session.get(DoorPermission, permission_id)
     if permission is None:
         raise HTTPException(status_code=404, detail="Permiso no encontrado")
+    _ensure_permission_scope(session, user, permission)
     session.delete(permission)
     session.commit()

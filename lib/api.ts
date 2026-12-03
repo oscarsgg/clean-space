@@ -198,6 +198,28 @@ export type AgentConfirmResponse = {
   decision_id: number | null
 }
 
+export type EspClawStatus = {
+  online: boolean
+  url: string
+  ip?: string | null
+  wifi_connected?: boolean
+  llm_model?: string | null
+  llm_base_url?: string | null
+  http_tool_enabled: boolean
+  cleanspace_skills: string[]
+  synced: boolean
+  llm_warning?: string | null
+  error?: string
+}
+
+export type EspClawSyncResponse = {
+  ok: boolean
+  esp_claw_url: string
+  cleanspace_api_url: string
+  uploaded_files: string[]
+  capabilities_updated: boolean
+}
+
 export type AgentReport = {
   id: number
   created_by?: number
@@ -399,6 +421,24 @@ export function saveSession(session: AuthSession) {
   }
 }
 
+export async function syncRouteSession(session: AuthSession) {
+  if (typeof window === 'undefined' || !session.access_token) return
+  try {
+    await fetch('/api/session', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({
+        access_token: session.access_token,
+        refresh_token: session.refresh_token,
+        expires_in: session.expires_in,
+      }),
+    })
+  } catch {
+    // Non-fatal: browser cookie from API origin still applies when origins share host.
+  }
+}
+
 export function clearSession() {
   deleteCookie(ACCESS_TOKEN_COOKIE)
   deleteCookie(REFRESH_TOKEN_COOKIE)
@@ -431,6 +471,7 @@ async function refreshAccessToken(): Promise<string | null> {
       if (!payload.access_token) return null
 
       saveSession(payload)
+      await syncRouteSession(payload)
       return payload.access_token
     } catch {
       return null
@@ -538,7 +579,7 @@ export const api = {
   me: () => request<Record<string, unknown>>('/auth/me'),
   logout: () => request<void>('/auth/logout', { method: 'POST', body: JSON.stringify({ refresh_token: getRefreshToken() }) }),
   people: (params = '') => request<ApiPerson[] | { items?: ApiPerson[]; data?: ApiPerson[] }>(`/personas${params}`),
-  createPerson: (data: Record<string, unknown>) => request<ApiPerson>('/personas', { method: 'POST', body: JSON.stringify(data) }),
+  createPerson: (data: Record<string, unknown>) => request<ApiPerson & { employee_id?: number }>('/personas', { method: 'POST', body: JSON.stringify(data) }),
   updatePerson: (id: number, data: Record<string, unknown>) => request<ApiPerson>(`/personas/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
   deletePerson: (id: number) => request<void>(`/personas/${id}`, { method: 'DELETE' }),
   roles: () => request<unknown>('/roles'),
@@ -561,10 +602,10 @@ export const api = {
   createPermission: (data: Record<string, unknown>) => request<unknown>('/permisos', { method: 'POST', body: JSON.stringify(data) }),
   updatePermission: (id: number, data: Record<string, unknown>) => request<unknown>(`/permisos/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
   // IoT Hardware & Access Device Endpoints
-  employees: () => request<Array<{ id: number; firstName: string; lastName: string; department: string; isActive: boolean }>>('/employees/'),
-  createEmployee: (data: { firstName: string; lastName: string; department: string; isActive?: boolean }) => request<{ id: number; firstName: string; lastName: string; department: string; isActive: boolean }>('/employees/', { method: 'POST', body: JSON.stringify(data) }),
-  updateEmployee: (id: number, data: Partial<{ firstName: string; lastName: string; department: string; isActive: boolean }>) =>
-    request<{ id: number; firstName: string; lastName: string; department: string; isActive: boolean }>(`/employees/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  employees: () => request<Array<{ id: number; firstName: string; lastName: string; department: string; cleanroom_id?: number | null; isActive: boolean }>>('/employees/'),
+  createEmployee: (data: { firstName: string; lastName: string; department: string; cleanroom_id?: number | null; isActive?: boolean }) => request<{ id: number; firstName: string; lastName: string; department: string; cleanroom_id?: number | null; isActive: boolean }>('/employees/', { method: 'POST', body: JSON.stringify(data) }),
+  updateEmployee: (id: number, data: Partial<{ firstName: string; lastName: string; department: string; cleanroom_id?: number | null; isActive: boolean }>) =>
+    request<{ id: number; firstName: string; lastName: string; department: string; cleanroom_id?: number | null; isActive: boolean }>(`/employees/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
   deleteEmployee: (id: number) => request<void>(`/employees/${id}`, { method: 'DELETE' }),
   rfidTags: () => request<Array<{ uid: string; isActive: boolean; assigned_date: string; employee_id: number | null }>>('/rfid-tags/'),
   createRfidTag: (data: { uid: string; employee_id?: number | null; isActive?: boolean }) => request('/rfid-tags/', { method: 'POST', body: JSON.stringify(data) }),
@@ -572,7 +613,7 @@ export const api = {
   doorPermissions: (doorId?: string) => request<Array<{ id: number; rfid_uid: string; door_id: string; is_active: boolean; created_at: string; employee_id?: number | null; employee_name?: string | null; department?: string | null }>>(`/permissions/${doorId ? `?door_id=${doorId}` : ''}`),
   createDoorPermission: (data: { rfid_uid: string; door_id: string; is_active?: boolean; employee_id?: number | null }) => request('/permissions/', { method: 'POST', body: JSON.stringify(data) }),
   deleteDoorPermission: (id: number) => request<void>(`/permissions/${id}`, { method: 'DELETE' }),
-  facialVerify: (data: { image_base64: string; door_id: string }) =>
+  facialVerify: (data: { image_base64: string; door_id: string; cleanroom_id?: number }) =>
     request<{
       authorized: boolean
       reason: string
@@ -596,7 +637,10 @@ export const api = {
       department?: string
       door_id: string
     }>('/facial/simulate', { method: 'POST', body: JSON.stringify(data) }),
-  facialEnroll: (data: { employee_id: number; image_base64: string; sample_type?: 'full_face' | 'masked_cleanroom' | 'eyes_only' }) => request<{ success: boolean; biometric_id: number; employee_id: number; sample_type: string; is_masked: boolean; detection_confidence: number; message: string }>('/facial/enroll', { method: 'POST', body: JSON.stringify(data) }),
+  facialEnroll: (data: { employee_id: number; image_base64: string; sample_type?: 'full_face' | 'masked_cleanroom' | 'eyes_only'; notes?: string }) =>
+    request<{ success: boolean; biometric_id: number; employee_id: number; sample_type: string; is_masked: boolean; detection_confidence: number; message: string }>('/facial/enroll', { method: 'POST', body: JSON.stringify(data) }),
+  facialBiometricsSummary: () =>
+    request<{ total_profiles: number; employees: Array<{ employee_id: number; total: number; full_face: number; masked: number }> }>('/facial/biometrics'),
   facialBiometrics: (employeeId: number) => request<Array<{ id: number; employee_id: number; sample_type: string; is_masked: boolean; is_active: boolean; created_at: string; notes?: string | null }>>(`/facial/biometrics/${employeeId}`),
   deleteFacialBiometric: (id: number) => request<void>(`/facial/biometrics/${id}`, { method: 'DELETE' }),
   accessLogs: (limit = 100) => request<Array<{ id: number; rfid_uid: string; render_id: string; access_status: string; created_at: string }>>(`/access-logs/?limit=${limit}`),
@@ -628,6 +672,13 @@ export const api = {
       const ext = format === 'md' ? 'md' : format
       return { content, contentType, filename: `reporte-cleanspace-${id}.${ext}` }
     },
+    espClawStatus: () => request<EspClawStatus>('/agente/esp-claw/estado'),
+    espClawSync: () => request<EspClawSyncResponse>('/agente/esp-claw/sincronizar', { method: 'POST' }),
+    espClawChat: (data: { message: string; session?: string }) =>
+      request<{ session: string; sent: boolean; response: unknown }>('/agente/esp-claw/chat', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
   },
   analytics: {
     anomalies: (params = '') => request<unknown>(`/analitica/anomalias${params}`),
@@ -642,5 +693,7 @@ export const api = {
     trainModel: (runId: number) => request<ModelResultItem>(`/analitica/modelo/entrenar?run_id=${runId}`, { method: 'POST' }),
   },
   adminSummary: (params = '') => request<AdminSummary>(`/dashboard/admin/summary${params}`),
+  supervisorRoomSummary: (roomId: number, params = '') =>
+    request<AdminSummary>(`/dashboard/supervisor/cuartos/${roomId}/summary${params}`),
   supervisorSummary: (params = '') => request<SupervisorSummary>(`/dashboard/supervisor/summary${params}`),
 }

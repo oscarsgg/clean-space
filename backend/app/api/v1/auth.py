@@ -66,7 +66,7 @@ def refresh(
 ):
     token = (data.refresh_token if data else None) or request.cookies.get("refresh_token")
     session = db.scalar(select(RefreshSession).where(RefreshSession.token_hash == hash_refresh(token or "")))
-    if not session or session.revoked_at or as_utc(session.expires_at) < utcnow():
+    if not session or session.revoked_at or not session.expires_at or as_utc(session.expires_at) < utcnow():
         raise HTTPException(401, "Refresh token inválido")
     user = db.get(User, session.user_id)
     if not user or user.status != "ACTIVE":

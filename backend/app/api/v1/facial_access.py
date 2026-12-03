@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.dependencies import accessible_room_ids, optional_current_user
 from app.core.face_biometrics import VisionPipeline, decode_image_base64
 from app.db.database import get_db
 from app.models import (
@@ -32,8 +33,45 @@ from app.schemas.facial import (
 router = APIRouter(prefix="/facial", tags=["Facial Recognition CleanRoom Access"])
 
 
+def _resolve_cleanroom(
+    session: Session, door_id: str, cleanroom_id: Optional[int] = None
+) -> Optional[Cleanroom]:
+    if cleanroom_id is not None:
+        room = session.get(Cleanroom, cleanroom_id)
+        if room is not None:
+            return room
+    if door_id:
+        room = session.scalar(select(Cleanroom).where(Cleanroom.code == door_id))
+        if room is not None:
+            return room
+    return session.scalar(select(Cleanroom).order_by(Cleanroom.id))
+
+
+def _is_biometric_masked(bio: EmployeeBiometric) -> bool:
+    notes_lower = (bio.notes or "").lower()
+    return (
+        bio.sample_type in ("masked_cleanroom", "eyes_only")
+        or "máscara" in notes_lower
+        or "mascara" in notes_lower
+        or "cubrebocas" in notes_lower
+        or "mascara=true" in notes_lower
+    )
+
+
+def _ensure_employee_room_scope(user: Optional[User], employee: Employee) -> None:
+    if user is None or "ADMINISTRADOR" in {r.code for r in user.roles}:
+        return
+    room_ids = set(accessible_room_ids(user) or [])
+    if employee.cleanroom_id not in room_ids:
+        raise HTTPException(status_code=403, detail="No tienes acceso al cuarto limpio de este trabajador")
+
+
 @router.post("/enroll", response_model=FacialEnrollResponse, status_code=status.HTTP_201_CREATED)
-def enroll_employee_face(request: FacialEnrollRequest, session: Session = Depends(get_db)):
+def enroll_employee_face(
+    request: FacialEnrollRequest,
+    session: Session = Depends(get_db),
+    user: Optional[User] = Depends(optional_current_user),
+):
     """
     Enrolls an employee's facial features from a webcam frame.
     Extracts both full-face and periocular (eye region) embeddings to ensure
@@ -42,6 +80,7 @@ def enroll_employee_face(request: FacialEnrollRequest, session: Session = Depend
     employee = session.get(Employee, request.employee_id)
     if not employee:
         raise HTTPException(status_code=404, detail="Empleado no encontrado")
+    _ensure_employee_room_scope(user, employee)
 
     try:
         img = decode_image_base64(request.image_base64)
@@ -49,7 +88,7 @@ def enroll_employee_face(request: FacialEnrollRequest, session: Session = Depend
         raise HTTPException(status_code=400, detail=f"Imagen inválida: {str(e)}")
 
     pipeline = VisionPipeline.get_instance()
-    faces, low_light_enhanced, _ = pipeline.detect_faces(img)
+    faces, low_light_enhanced, _, processed_img = pipeline.detect_faces_with_frame(img)
 
     if faces is None or len(faces) == 0:
         raise HTTPException(
@@ -59,14 +98,16 @@ def enroll_employee_face(request: FacialEnrollRequest, session: Session = Depend
 
     # Take the most prominent face (highest confidence)
     best_face = max(faces, key=lambda f: f[14])
-    features = pipeline.extract_features(img, best_face)
+    features = pipeline.extract_features(processed_img, best_face)
+    is_masked_sample = request.sample_type in ("masked_cleanroom", "eyes_only") or bool(features["is_masked"])
+    store_full_face = request.sample_type == "full_face" and not features["is_masked"]
 
     biometric = EmployeeBiometric(
         employee_id=employee.id,
         sample_type=request.sample_type,
-        full_face_vector=json.dumps(features["full_face_vector"]),
+        full_face_vector=json.dumps(features["full_face_vector"]) if store_full_face else None,
         periocular_vector=json.dumps(features["periocular_vector"]),
-        notes=request.notes or ("Registrado con máscara" if features["is_masked"] else "Rostro completo"),
+        notes=request.notes or ("Registrado con máscara/EPP" if is_masked_sample else "Rostro completo"),
         is_active=True,
     )
     session.add(biometric)
@@ -78,9 +119,9 @@ def enroll_employee_face(request: FacialEnrollRequest, session: Session = Depend
         biometric_id=biometric.id,
         employee_id=employee.id,
         sample_type=request.sample_type,
-        is_masked=features["is_masked"],
+        is_masked=is_masked_sample,
         detection_confidence=features["confidence"],
-        message=f"Perfil biométrico registrado exitosamente para {employee.firstName} {employee.lastName}. (Máscara: {features['is_masked']}, Baja luz: {low_light_enhanced})",
+        message=f"Perfil biométrico registrado exitosamente para {employee.firstName} {employee.lastName}. (Máscara: {is_masked_sample}, Baja luz: {low_light_enhanced})",
     )
 
 
@@ -102,11 +143,11 @@ def verify_facial_access(request: FacialVerifyRequest, session: Session = Depend
         raise HTTPException(status_code=400, detail=f"Imagen inválida: {str(e)}")
 
     pipeline = VisionPipeline.get_instance()
-    faces, low_light_enhanced, _ = pipeline.detect_faces(img)
+    faces, low_light_enhanced, _, processed_img = pipeline.detect_faces_with_frame(img)
 
     if faces is None or len(faces) == 0:
         now_utc = datetime.now(timezone.utc)
-        cleanroom = session.scalar(select(Cleanroom).order_by(Cleanroom.id))
+        cleanroom = _resolve_cleanroom(session, door_id, request.cleanroom_id)
         session.add(
             AccessLog(
                 rfid_uid="NO_FACE_DETECTED",
@@ -115,16 +156,20 @@ def verify_facial_access(request: FacialVerifyRequest, session: Session = Depend
                 created_at=date.today(),
             )
         )
-        session.add(
-            AccessEvent(
-                cleanroom_id=cleanroom.id if cleanroom else 1,
-                event_type="FACIAL",
-                direction="ENTRY",
-                result="DENIED",
-                denial_reason="no_face_detected",
-                occurred_at=now_utc,
+        if cleanroom is not None:
+            session.add(
+                AccessEvent(
+                    cleanroom_id=cleanroom.id,
+                    door_id=door_id,
+                    rfid_uid="NO_FACE_DETECTED",
+                    person_name="Sin rostro visible",
+                    event_type="FACIAL",
+                    direction="ENTRY",
+                    result="DENIED",
+                    denial_reason="no_face_detected",
+                    occurred_at=now_utc,
+                )
             )
-        )
         session.commit()
         try:
             from app.services.realtime import publish_event
@@ -133,6 +178,7 @@ def verify_facial_access(request: FacialVerifyRequest, session: Session = Depend
                 "result": "DENIED",
                 "reason": "Rostro no detectado",
                 "door_id": door_id,
+                "cleanroom_id": cleanroom.id if cleanroom else None,
                 "person_name": "Sin rostro visible",
                 "occurred_at": now_utc.isoformat(),
             })
@@ -147,7 +193,7 @@ def verify_facial_access(request: FacialVerifyRequest, session: Session = Depend
 
     # Pick face with best detection confidence
     best_face = max(faces, key=lambda f: f[14])
-    candidate_features = pipeline.extract_features(img, best_face)
+    candidate_features = pipeline.extract_features(processed_img, best_face)
     is_masked = candidate_features["is_masked"]
     candidate_periocular = candidate_features["periocular_vector"]
     candidate_full = candidate_features["full_face_vector"]
@@ -220,8 +266,8 @@ def verify_facial_access(request: FacialVerifyRequest, session: Session = Depend
         matched_employee = session.get(Employee, best_match_biometric.employee_id)
 
     now_utc = datetime.now(timezone.utc)
-    cleanroom = session.scalar(select(Cleanroom).order_by(Cleanroom.id))
-    cleanroom_id = cleanroom.id if cleanroom else 1
+    cleanroom = _resolve_cleanroom(session, door_id, request.cleanroom_id)
+    cleanroom_id = cleanroom.id if cleanroom else None
 
     if not matched_employee or not matched_employee.isActive:
         session.add(
@@ -232,27 +278,28 @@ def verify_facial_access(request: FacialVerifyRequest, session: Session = Depend
                 created_at=date.today(),
             )
         )
-        event = AccessEvent(
-            cleanroom_id=cleanroom_id,
-            door_id=door_id,
-            rfid_uid="UNKNOWN_FACE",
-            person_name="Rostro no identificado",
-            event_type="FACIAL",
-            direction="ENTRY",
-            result="DENIED",
-            denial_reason="unknown_face",
-            occurred_at=now_utc,
-        )
-        session.add(event)
-        alert = Alert(
-            cleanroom_id=cleanroom_id,
-            type="SECURITY",
-            severity="WARNING",
-            message=f"Alerta de seguridad: Rostro no reconocido en {door_id}",
-            status="ACTIVE",
-            created_at=now_utc,
-        )
-        session.add(alert)
+        if cleanroom_id is not None:
+            event = AccessEvent(
+                cleanroom_id=cleanroom_id,
+                door_id=door_id,
+                rfid_uid="UNKNOWN_FACE",
+                person_name="Rostro no identificado",
+                event_type="FACIAL",
+                direction="ENTRY",
+                result="DENIED",
+                denial_reason="unknown_face",
+                occurred_at=now_utc,
+            )
+            session.add(event)
+            alert = Alert(
+                cleanroom_id=cleanroom_id,
+                type="SECURITY",
+                severity="WARNING",
+                message=f"Alerta de seguridad: Rostro no reconocido en {door_id}",
+                status="ACTIVE",
+                created_at=now_utc,
+            )
+            session.add(alert)
         session.commit()
 
         try:
@@ -267,10 +314,11 @@ def verify_facial_access(request: FacialVerifyRequest, session: Session = Depend
                 "uid": "UNKNOWN_FACE",
                 "occurred_at": now_utc.isoformat(),
             })
-            publish_event("alert_created", {
-                "cleanroom_id": cleanroom_id,
-                "message": f"Alerta de seguridad: Rostro no reconocido en {door_id}",
-            })
+            if cleanroom_id is not None:
+                publish_event("alert_created", {
+                    "cleanroom_id": cleanroom_id,
+                    "message": f"Alerta de seguridad: Rostro no reconocido en {door_id}",
+                })
         except Exception:
             pass
 
@@ -291,19 +339,24 @@ def verify_facial_access(request: FacialVerifyRequest, session: Session = Depend
     ).all()
 
     if active_tags:
+        door_candidates = [door_id]
+        if cleanroom is not None and cleanroom.code not in door_candidates:
+            door_candidates.append(cleanroom.code)
         door_perm = session.scalar(
             select(DoorPermission).where(
                 DoorPermission.rfid_uid.in_(active_tags),
-                DoorPermission.door_id == door_id,
+                DoorPermission.door_id.in_(door_candidates),
                 DoorPermission.is_active.is_(True),
             )
         )
         if door_perm is not None:
             has_permission = True
 
-    # If no RFID tag registered or explicit door rule, allow if employee is active and belongs to cleanroom staff
     if not has_permission and matched_employee.isActive:
-        has_permission = True
+        if matched_employee.cleanroom_id is not None and cleanroom is not None:
+            has_permission = matched_employee.cleanroom_id == cleanroom.id
+        else:
+            has_permission = True
 
     reason = "allowed" if has_permission else "no_permission_for_door"
     authorized = has_permission
@@ -320,31 +373,32 @@ def verify_facial_access(request: FacialVerifyRequest, session: Session = Depend
     user_match = session.scalar(select(User).where(User.full_name == f"{matched_employee.firstName} {matched_employee.lastName}"))
 
     emp_full_name = f"{matched_employee.firstName} {matched_employee.lastName}"
-    event = AccessEvent(
-        user_id=user_match.id if user_match else None,
-        employee_id=matched_employee.id,
-        cleanroom_id=cleanroom_id,
-        door_id=door_id,
-        rfid_uid=f"FACE-{matched_employee.id}",
-        person_name=emp_full_name,
-        event_type="FACIAL",
-        direction="ENTRY",
-        result="ALLOWED" if authorized else "DENIED",
-        denial_reason=None if authorized else reason,
-        occurred_at=now_utc,
-    )
-    session.add(event)
-
-    if not authorized:
-        alert = Alert(
+    if cleanroom_id is not None:
+        event = AccessEvent(
+            user_id=user_match.id if user_match else None,
+            employee_id=matched_employee.id,
             cleanroom_id=cleanroom_id,
-            type="SECURITY",
-            severity="WARNING",
-            message=f"Alerta: Intento de acceso facial denegado para {matched_employee.firstName} {matched_employee.lastName} en {door_id} (Sin permiso)",
-            status="ACTIVE",
-            created_at=now_utc,
+            door_id=door_id,
+            rfid_uid=f"FACE-{matched_employee.id}",
+            person_name=emp_full_name,
+            event_type="FACIAL",
+            direction="ENTRY",
+            result="ALLOWED" if authorized else "DENIED",
+            denial_reason=None if authorized else reason,
+            occurred_at=now_utc,
         )
-        session.add(alert)
+        session.add(event)
+
+        if not authorized:
+            alert = Alert(
+                cleanroom_id=cleanroom_id,
+                type="SECURITY",
+                severity="WARNING",
+                message=f"Alerta: Intento de acceso facial denegado para {matched_employee.firstName} {matched_employee.lastName} en {door_id} (Sin permiso)",
+                status="ACTIVE",
+                created_at=now_utc,
+            )
+            session.add(alert)
 
     # Dispatch physical door unlock command to cleanroom device / ESP32 if authorized
     door_unlocked = False
@@ -406,23 +460,75 @@ def verify_facial_access(request: FacialVerifyRequest, session: Session = Depend
     )
 
 
+@router.get("/biometrics")
+def biometrics_summary(
+    session: Session = Depends(get_db),
+    user: Optional[User] = Depends(optional_current_user),
+):
+    """Returns active biometric template counts grouped by employee."""
+    query = select(EmployeeBiometric).join(Employee, Employee.id == EmployeeBiometric.employee_id).where(
+        EmployeeBiometric.is_active.is_(True)
+    )
+    if user is not None and "ADMINISTRADOR" not in {r.code for r in user.roles}:
+        room_ids = accessible_room_ids(user) or []
+        if not room_ids:
+            return {"total_profiles": 0, "employees": []}
+        query = query.where(Employee.cleanroom_id.in_(room_ids))
+    rows = session.scalars(query).all()
+    by_employee: dict[int, dict[str, int]] = {}
+    for bio in rows:
+        entry = by_employee.setdefault(
+            bio.employee_id, {"employee_id": bio.employee_id, "total": 0, "full_face": 0, "masked": 0}
+        )
+        entry["total"] += 1
+        if _is_biometric_masked(bio):
+            entry["masked"] += 1
+        else:
+            entry["full_face"] += 1
+    return {"total_profiles": len(rows), "employees": list(by_employee.values())}
+
+
 @router.get("/biometrics/{employee_id}", response_model=List[FacialBiometricRead])
-def list_employee_biometrics(employee_id: int, session: Session = Depends(get_db)):
+def list_employee_biometrics(
+    employee_id: int,
+    session: Session = Depends(get_db),
+    user: Optional[User] = Depends(optional_current_user),
+):
     """Lists all registered biometric profiles for an employee."""
     employee = session.get(Employee, employee_id)
     if not employee:
         raise HTTPException(status_code=404, detail="Empleado no encontrado")
-    return session.scalars(
+    _ensure_employee_room_scope(user, employee)
+    bios = session.scalars(
         select(EmployeeBiometric).where(EmployeeBiometric.employee_id == employee_id)
     ).all()
+    return [
+        FacialBiometricRead(
+            id=bio.id,
+            employee_id=bio.employee_id,
+            sample_type=bio.sample_type,
+            is_masked=_is_biometric_masked(bio),
+            is_active=bio.is_active,
+            created_at=bio.created_at,
+            notes=bio.notes,
+        )
+        for bio in bios
+    ]
 
 
 @router.delete("/biometrics/{biometric_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_biometric_profile(biometric_id: int, session: Session = Depends(get_db)):
+def delete_biometric_profile(
+    biometric_id: int,
+    session: Session = Depends(get_db),
+    user: Optional[User] = Depends(optional_current_user),
+):
     """Deletes a biometric profile."""
     bio = session.get(EmployeeBiometric, biometric_id)
     if not bio:
         raise HTTPException(status_code=404, detail="Perfil biométrico no encontrado")
+    employee = session.get(Employee, bio.employee_id)
+    if employee is not None:
+        _ensure_employee_room_scope(user, employee)
     session.delete(bio)
     session.commit()
 
@@ -436,18 +542,19 @@ class FacialSimulateIn(_PydanticBaseModel):
     employee_id: int | None = None
 
 
-@router.post("/simulate")
-def simulate_facial_access(data: FacialSimulateIn, session: Session = Depends(get_db)):
-    door_id = data.door_id
-    mode = data.mode
+def run_facial_simulation(
+    session: Session,
+    door_id: str = "entrada-principal",
+    mode: str = "grant",
+    employee_id: int | None = None,
+) -> dict:
+    """Executes a simulated facial recognition access event and publishes realtime updates."""
     now_utc = datetime.now(timezone.utc)
-    cleanroom = session.scalar(select(Cleanroom).order_by(Cleanroom.id))
-    cleanroom_id = cleanroom.id if cleanroom else 1
+    cleanroom = _resolve_cleanroom(session, door_id)
+    cleanroom_id = cleanroom.id if cleanroom else None
 
     if mode == "grant":
-        emp = None
-        if data.employee_id:
-            emp = session.get(Employee, data.employee_id)
+        emp = session.get(Employee, employee_id) if employee_id else None
         if not emp:
             emp = session.scalar(select(Employee).where(Employee.isActive.is_(True)).order_by(Employee.id))
         emp_name = f"{emp.firstName} {emp.lastName}" if emp else "Carlos Mendez"
@@ -461,19 +568,21 @@ def simulate_facial_access(data: FacialSimulateIn, session: Session = Depends(ge
         )
         session.add(access_log)
         user_match = session.scalar(select(User).where(User.full_name == emp_name))
-        event = AccessEvent(
-            user_id=user_match.id if user_match else None,
-            employee_id=emp_id,
-            cleanroom_id=cleanroom_id,
-            door_id=door_id,
-            rfid_uid=f"FACE-{emp_id or 'DEMO'}",
-            person_name=emp_name,
-            event_type="FACIAL",
-            direction="ENTRY",
-            result="ALLOWED",
-            occurred_at=now_utc,
-        )
-        session.add(event)
+        if cleanroom_id is not None:
+            session.add(
+                AccessEvent(
+                    user_id=user_match.id if user_match else None,
+                    employee_id=emp_id,
+                    cleanroom_id=cleanroom_id,
+                    door_id=door_id,
+                    rfid_uid=f"FACE-{emp_id or 'DEMO'}",
+                    person_name=emp_name,
+                    event_type="FACIAL",
+                    direction="ENTRY",
+                    result="ALLOWED",
+                    occurred_at=now_utc,
+                )
+            )
         session.commit()
 
         try:
@@ -497,59 +606,77 @@ def simulate_facial_access(data: FacialSimulateIn, session: Session = Depends(ge
             "employee_name": emp_name,
             "department": emp.department if emp else "Operaciones",
             "door_id": door_id,
+            "cleanroom_id": cleanroom_id,
         }
-    else:
-        access_log = AccessLog(
-            rfid_uid="UNKNOWN_FACE",
-            render_id=door_id,
-            access_status="denied",
-            created_at=date.today(),
-        )
-        session.add(access_log)
-        event = AccessEvent(
-            cleanroom_id=cleanroom_id,
-            door_id=door_id,
-            rfid_uid="UNKNOWN_FACE",
-            person_name="Rostro no identificado",
-            event_type="FACIAL",
-            direction="ENTRY",
-            result="DENIED",
-            denial_reason="unknown_face",
-            occurred_at=now_utc,
-        )
-        session.add(event)
-        alert = Alert(
-            cleanroom_id=cleanroom_id,
-            type="SECURITY",
-            severity="WARNING",
-            message=f"Alerta de seguridad: Rostro no reconocido en {door_id}",
-            status="ACTIVE",
-            created_at=now_utc,
-        )
-        session.add(alert)
-        session.commit()
 
-        try:
-            from app.services.realtime import publish_event
-            publish_event("access_event", {
-                "method": "FACIAL",
-                "result": "DENIED",
-                "reason": "Rostro no reconocido",
-                "door_id": door_id,
-                "person_name": "Rostro no identificado",
-                "cleanroom_id": cleanroom_id,
-                "uid": "UNKNOWN_FACE",
-                "occurred_at": now_utc.isoformat(),
-            })
+    access_log = AccessLog(
+        rfid_uid="UNKNOWN_FACE",
+        render_id=door_id,
+        access_status="denied",
+        created_at=date.today(),
+    )
+    session.add(access_log)
+    if cleanroom_id is not None:
+        session.add(
+            AccessEvent(
+                cleanroom_id=cleanroom_id,
+                door_id=door_id,
+                rfid_uid="UNKNOWN_FACE",
+                person_name="Rostro no identificado",
+                event_type="FACIAL",
+                direction="ENTRY",
+                result="DENIED",
+                denial_reason="unknown_face",
+                occurred_at=now_utc,
+            )
+        )
+        session.add(
+            Alert(
+                cleanroom_id=cleanroom_id,
+                type="SECURITY",
+                severity="WARNING",
+                message=f"Alerta de seguridad: Rostro no reconocido en {door_id}",
+                status="ACTIVE",
+                created_at=now_utc,
+            )
+        )
+    session.commit()
+
+    try:
+        from app.services.realtime import publish_event
+        publish_event("access_event", {
+            "method": "FACIAL",
+            "result": "DENIED",
+            "reason": "Rostro no reconocido",
+            "door_id": door_id,
+            "person_name": "Rostro no identificado",
+            "cleanroom_id": cleanroom_id,
+            "uid": "UNKNOWN_FACE",
+            "occurred_at": now_utc.isoformat(),
+        })
+        if cleanroom_id is not None:
             publish_event("alert_created", {
                 "cleanroom_id": cleanroom_id,
                 "message": f"Alerta de seguridad: Rostro no reconocido en {door_id}",
             })
-        except Exception:
-            pass
+    except Exception:
+        pass
 
-        return {
-            "authorized": False,
-            "reason": "unknown_face",
-            "door_id": door_id,
-        }
+    return {
+        "authorized": False,
+        "reason": "unknown_face",
+        "door_id": door_id,
+        "cleanroom_id": cleanroom_id,
+    }
+
+
+@router.post("/simulate")
+def simulate_facial_access(data: FacialSimulateIn, session: Session = Depends(get_db)):
+    result = run_facial_simulation(
+        session=session,
+        door_id=data.door_id,
+        mode=data.mode,
+        employee_id=data.employee_id,
+    )
+    result.pop("cleanroom_id", None)
+    return result

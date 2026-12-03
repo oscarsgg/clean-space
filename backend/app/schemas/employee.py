@@ -7,6 +7,7 @@ class EmployeeCreate(BaseModel):
     firstName: str
     lastName: str
     department: str
+    cleanroom_id: int | None = None
     isActive: bool = True
     created_at: date = Field(default_factory=date.today)
 
@@ -15,6 +16,7 @@ class EmployeeUpdate(BaseModel):
     firstName: str | None = None
     lastName: str | None = None
     department: str | None = None
+    cleanroom_id: int | None = None
     isActive: bool | None = None
 
 
@@ -23,6 +25,7 @@ class EmployeeRead(BaseModel):
     firstName: str
     lastName: str
     department: str
+    cleanroom_id: int | None = None
     isActive: bool
     created_at: date
 

@@ -28,7 +28,14 @@ function roleCodes(person: ApiPerson): string[] {
 }
 
 /** Directorio de cuentas del sistema (versión de main), usado en la pestaña "Cuentas del sistema". */
-export function SystemAccountsDirectory({ embedded = false }: { embedded?: boolean } = {}) {
+export function SystemAccountsDirectory({
+  embedded = false,
+  portalRole = 'admin',
+}: {
+  embedded?: boolean
+  portalRole?: 'admin' | 'supervisor'
+} = {}) {
+  const basePath = portalRole === 'supervisor' ? '/supervisor/personas' : '/admin/personas'
   const { data, error, isLoading, mutate } = useSWR('admin-people', () => api.people('?page=1&size=100'))
   const { data: roleData } = useSWR('admin-roles', api.roles)
   const [query, setQuery] = useState('')
@@ -66,7 +73,7 @@ export function SystemAccountsDirectory({ embedded = false }: { embedded?: boole
   }
 
   return <div className="flex min-w-0 flex-col gap-6">
-    {!embedded && <AdminPageHeader eyebrow="Administración · identidad" title="Personas autorizadas" description="Consulta cuentas, roles y credenciales RFID. Administra permisos y estado desde cada ficha." actions={<Link href="/admin/personas/nueva" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-sm transition hover:-translate-y-px hover:brightness-95"><UserRoundCheck aria-hidden="true" className="size-4" />Registrar persona</Link>} />}
+    {!embedded && <AdminPageHeader eyebrow={portalRole === 'supervisor' ? 'Supervisión · identidad' : 'Administración · identidad'} title="Personas autorizadas" description="Consulta cuentas, roles y credenciales RFID. Administra permisos y estado desde cada ficha." actions={<Link href={`${basePath}/nueva`} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-sm transition hover:-translate-y-px hover:brightness-95"><UserRoundCheck aria-hidden="true" className="size-4" />Registrar persona</Link>} />}
 
     <section aria-label="Resumen de personas" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
       <AdminKpi label="Personas consultadas" value={isLoading ? '—' : String(people.length)} detail="Registros recibidos del directorio" icon={<UserRound aria-hidden="true" className="size-4" />} />
@@ -93,7 +100,7 @@ export function SystemAccountsDirectory({ embedded = false }: { embedded?: boole
             : <>
               <div className="flex items-center justify-between px-4 py-3 text-xs text-muted-foreground sm:px-5"><span><strong className="font-semibold text-foreground">{filtered.length}</strong> {filtered.length === 1 ? 'persona encontrada' : 'personas encontradas'}</span><span>Mostrando {Math.min((currentPage - 1) * PAGE_SIZE + 1, filtered.length)}–{Math.min(currentPage * PAGE_SIZE, filtered.length)}</span></div>
               <ul className="grid min-w-0 gap-3 px-4 pb-4 sm:grid-cols-2 sm:px-5 sm:pb-5 xl:grid-cols-3">
-                {pagePeople.map((person) => <PersonCard key={person.id} person={person} roles={roles} busy={busyId === person.id} onStatus={() => void setStatus(person)} />)}
+                {pagePeople.map((person) => <PersonCard key={person.id} person={person} roles={roles} busy={busyId === person.id} basePath={basePath} onStatus={() => void setStatus(person)} />)}
               </ul>
               {pageCount > 1 && <nav aria-label="Paginación de personas" className="flex flex-col gap-3 border-t border-border bg-muted/30 px-4 py-3 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between sm:px-5"><span>Página <strong className="font-semibold text-foreground">{currentPage} de {pageCount}</strong></span><div className="flex items-center gap-2"><button type="button" disabled={currentPage === 1} onClick={() => setPage(Math.max(1, currentPage - 1))} className="inline-flex min-h-10 items-center gap-1 rounded-xl border border-border bg-card px-3 font-semibold text-foreground transition hover:bg-muted disabled:cursor-not-allowed disabled:opacity-45"><ChevronLeft className="size-4" />Anterior</button><button type="button" disabled={currentPage === pageCount} onClick={() => setPage(Math.min(pageCount, currentPage + 1))} className="inline-flex min-h-10 items-center gap-1 rounded-xl border border-border bg-card px-3 font-semibold text-foreground transition hover:bg-muted disabled:cursor-not-allowed disabled:opacity-45">Siguiente<ChevronRight className="size-4" /></button></div></nav>}
             </>}
@@ -101,7 +108,7 @@ export function SystemAccountsDirectory({ embedded = false }: { embedded?: boole
   </div>
 }
 
-function PersonCard({ person, roles, busy, onStatus }: { person: ApiPerson; roles: RoleOption[]; busy: boolean; onStatus: () => void }) {
+function PersonCard({ person, roles, busy, basePath, onStatus }: { person: ApiPerson; roles: RoleOption[]; busy: boolean; basePath: string; onStatus: () => void }) {
   const roleNames = roleCodes(person).map((code) => roles.find((role) => role.code === code)?.name ?? code)
   const name = person.full_name || person.name || 'Persona sin nombre'
   const hasCredential = person.rfid_card_id !== null && person.rfid_card_id !== undefined
@@ -112,6 +119,6 @@ function PersonCard({ person, roles, busy, onStatus }: { person: ApiPerson; role
       <div><p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Roles</p><div className="flex min-h-7 flex-wrap gap-1.5">{roleNames.length ? roleNames.map((role) => <span key={role} className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/70 px-2.5 py-1 text-[11px] font-medium text-foreground"><ShieldCheck className="size-3 text-primary" />{role}</span>) : <span className="text-xs text-muted-foreground">Sin roles asignados</span>}</div></div>
       <div className={`flex items-center gap-2 rounded-xl px-3 py-2.5 text-xs ${hasCredential ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-300' : 'bg-muted text-muted-foreground'}`}><CreditCard className="size-4 shrink-0" /><span className="font-medium">{hasCredential ? 'Credencial RFID vinculada' : 'Sin credencial RFID'}</span>{hasCredential && <BadgeCheck className="ml-auto size-4 shrink-0" />}</div>
     </div>
-    <div className="grid grid-cols-2 gap-2 border-t border-border bg-muted/40 p-3"><Link href={`/admin/personas/${person.id}/permisos`} className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-border bg-card px-3 text-xs font-semibold text-foreground transition hover:bg-muted"><ShieldCheck className="size-3.5" />Ver permisos</Link><button type="button" disabled={busy} onClick={onStatus} className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl bg-primary px-3 text-xs font-semibold text-primary-foreground transition hover:brightness-95 disabled:opacity-60">{busy ? <LoaderCircle className="size-4 animate-spin" /> : person.status === 'ACTIVE' ? <CircleOff className="size-3.5" /> : <BadgeCheck className="size-3.5" />}{person.status === 'ACTIVE' ? 'Desactivar' : 'Activar'}</button></div>
+    <div className="grid grid-cols-2 gap-2 border-t border-border bg-muted/40 p-3"><Link href={`${basePath}/${person.id}/permisos`} className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-border bg-card px-3 text-xs font-semibold text-foreground transition hover:bg-muted"><ShieldCheck className="size-3.5" />Ver permisos</Link><button type="button" disabled={busy} onClick={onStatus} className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl bg-primary px-3 text-xs font-semibold text-primary-foreground transition hover:brightness-95 disabled:opacity-60">{busy ? <LoaderCircle className="size-4 animate-spin" /> : person.status === 'ACTIVE' ? <CircleOff className="size-3.5" /> : <BadgeCheck className="size-3.5" />}{person.status === 'ACTIVE' ? 'Desactivar' : 'Activar'}</button></div>
   </li>
 }
